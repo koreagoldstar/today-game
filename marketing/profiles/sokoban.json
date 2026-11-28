@@ -1,0 +1,25 @@
+{
+  "id": "sokoban",
+  "note": "2026-11-28 게임 풀이기(힌트와 같은 것)로 답을 구해 한 칸씩 이동 함수로 따라감. 치트 없음",
+  "path": "/games/sokoban/",
+  "needsGpu": true,
+  "runner": "pc",
+  "viewport": {
+    "width": 405,
+    "height": 720
+  },
+  "dpr": 2,
+  "mobile": true,
+  "rawSec": 50,
+  "minFps": 20,
+  "player": "sokoban",
+  "hooks": [
+    "이 상자, 어떻게 밀어야 할까?",
+    "한 번 잘못 밀면 끝!",
+    "머리 쓰는 퍼즐 한 판"
+  ],
+  "hashtags": [
+    "#소코반",
+    "#퍼즐게임"
+  ]
+}
