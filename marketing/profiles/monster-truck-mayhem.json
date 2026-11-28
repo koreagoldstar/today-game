@@ -1,0 +1,25 @@
+{
+  "id": "monster-truck-mayhem",
+  "note": "2026-11-28 게임에 든 자동 플레이 · AI 로 녹화 (?bot=1 은 점검용 자동 플레이만 켬, 치트 없음)",
+  "path": "/games/monster-truck-mayhem/?bot=1",
+  "needsGpu": true,
+  "runner": "pc",
+  "viewport": {
+    "width": 405,
+    "height": 720
+  },
+  "dpr": 2,
+  "mobile": true,
+  "rawSec": 50,
+  "minFps": 20,
+  "player": "monster-truck-mayhem",
+  "hooks": [
+    "다 부수고 지나가기!",
+    "이 점프 실화?",
+    "트럭으로 몇 개까지 부술까?"
+  ],
+  "hashtags": [
+    "#몬스터트럭",
+    "#자동차게임"
+  ]
+}
