@@ -1,0 +1,25 @@
+{
+  "id": "magnet-mayhem",
+  "note": "2026-11-28 검증된 풀이(scripts/magnet-solutions.mjs)를 진짜 키 이벤트로 보냄 (test-magnet-mayhem M5 와 같음), 1배속. 치트 없음",
+  "path": "/games/magnet-mayhem/",
+  "needsGpu": true,
+  "runner": "pc",
+  "viewport": {
+    "width": 405,
+    "height": 720
+  },
+  "dpr": 2,
+  "mobile": true,
+  "rawSec": 50,
+  "minFps": 20,
+  "player": "magnet-mayhem",
+  "hooks": [
+    "자석 하나로 공장 사고 해결!",
+    "N극 S극, 기억나요?",
+    "이 퍼즐 풀 수 있어?"
+  ],
+  "hashtags": [
+    "#자석게임",
+    "#물리퍼즐"
+  ]
+}
