@@ -1,0 +1,25 @@
+{
+  "id": "ninja-dodge",
+  "note": "2026-11-28 test-four-games 사람 봇(반응 0.2초 · 실수 5%)을 실시간으로, 게임 입력 함수. 치트 없음",
+  "path": "/games/ninja-dodge/",
+  "needsGpu": true,
+  "runner": "pc",
+  "viewport": {
+    "width": 405,
+    "height": 720
+  },
+  "dpr": 2,
+  "mobile": true,
+  "rawSec": 50,
+  "minFps": 20,
+  "player": "ninja-dodge",
+  "hooks": [
+    "표창 사이로 쏙쏙!",
+    "몇 초 버틸 수 있어?",
+    "숙여! 뛰어! 지금!"
+  ],
+  "hashtags": [
+    "#닌자게임",
+    "#피하기게임"
+  ]
+}
