@@ -1,0 +1,25 @@
+{
+  "id": "rhythm",
+  "note": "2026-11-29 악보를 읽기 전용으로 열고 줄마다 진짜 키(D F J K) (±0.05초 · 6% 놓침). 치트 없음",
+  "path": "/games/rhythm/",
+  "needsGpu": true,
+  "runner": "pc",
+  "viewport": {
+    "width": 405,
+    "height": 720
+  },
+  "dpr": 2,
+  "mobile": true,
+  "rawSec": 50,
+  "minFps": 20,
+  "player": "rhythm",
+  "hooks": [
+    "네 줄 리듬, 손가락 꼬인다!",
+    "노트 하나도 안 놓칠 수 있어?",
+    "이 박자 따라갈 수 있어?"
+  ],
+  "hashtags": [
+    "#리듬게임",
+    "#음악게임"
+  ]
+}
