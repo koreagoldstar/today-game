@@ -1,0 +1,25 @@
+{
+  "id": "tower",
+  "note": "2026-11-29 상태를 읽기 전용(instrument)으로 보고 진짜 마우스 · 키로 플레이. 치트 없음",
+  "path": "/games/tower/",
+  "needsGpu": true,
+  "runner": "pc",
+  "viewport": {
+    "width": 405,
+    "height": 720
+  },
+  "dpr": 2,
+  "mobile": true,
+  "rawSec": 50,
+  "minFps": 20,
+  "player": "tower",
+  "hooks": [
+    "딱 맞춰 쌓아 올려!",
+    "몇 층까지 갈 수 있을까?",
+    "한 번 삐끗하면 끝"
+  ],
+  "hashtags": [
+    "#탑쌓기",
+    "#스택게임"
+  ]
+}
