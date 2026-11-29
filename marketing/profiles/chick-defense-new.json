@@ -1,0 +1,25 @@
+{
+  "id": "chick-defense-new",
+  "note": "2026-11-29 번 코인만으로 길가에 탑 · 강화 · 웨이브 시작 (sim 함수, 화면과 같은 규칙). 치트 없음",
+  "path": "/games/chick-defense-new/",
+  "needsGpu": true,
+  "runner": "pc",
+  "viewport": {
+    "width": 405,
+    "height": 720
+  },
+  "dpr": 2,
+  "mobile": true,
+  "rawSec": 50,
+  "minFps": 20,
+  "player": "chick-defense-new",
+  "hooks": [
+    "둥지를 지켜라!",
+    "탑 몇 개면 막을 수 있을까?",
+    "몰려오는 적 다 막기"
+  ],
+  "hashtags": [
+    "#타워디펜스",
+    "#디펜스게임"
+  ]
+}

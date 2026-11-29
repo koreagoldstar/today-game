@@ -1,0 +1,25 @@
+{
+  "id": "beat-tap",
+  "note": "2026-11-29 노트 시각에 맞춰 게임의 탭 함수 (±0.06초 · 6% 놓침). 치트 없음",
+  "path": "/games/beat-tap/",
+  "needsGpu": true,
+  "runner": "pc",
+  "viewport": {
+    "width": 405,
+    "height": 720
+  },
+  "dpr": 2,
+  "mobile": true,
+  "rawSec": 50,
+  "minFps": 20,
+  "player": "beat-tap",
+  "hooks": [
+    "박자 맞춰 톡톡!",
+    "끝까지 하나도 안 놓칠 수 있어?",
+    "손가락 리듬감 테스트"
+  ],
+  "hashtags": [
+    "#리듬게임",
+    "#리듬톡톡"
+  ]
+}
