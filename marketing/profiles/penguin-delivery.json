@@ -1,0 +1,25 @@
+{
+  "id": "penguin-delivery",
+  "note": "2026-11-29 게임에 든 점검용 자동 운전(?bot=1, js/bot.js)으로 녹화. 치트 없음",
+  "path": "/games/penguin-delivery/?bot=1",
+  "needsGpu": true,
+  "runner": "pc",
+  "viewport": {
+    "width": 405,
+    "height": 720
+  },
+  "dpr": 2,
+  "mobile": true,
+  "rawSec": 50,
+  "minFps": 20,
+  "player": "penguin-delivery",
+  "hooks": [
+    "택배 상자 떨어뜨리면 안 돼!",
+    "얼음길 위 배달 대작전",
+    "몇 초 만에 배달할 수 있을까?"
+  ],
+  "hashtags": [
+    "#펭귄게임",
+    "#배달게임"
+  ]
+}
