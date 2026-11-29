@@ -1,0 +1,25 @@
+{
+  "id": "bubble-pop",
+  "note": "2026-11-29 상태를 읽기 전용(instrument)으로 보고 진짜 마우스로 플레이. 치트 없음",
+  "path": "/games/bubble-pop/",
+  "needsGpu": true,
+  "runner": "pc",
+  "viewport": {
+    "width": 405,
+    "height": 720
+  },
+  "dpr": 2,
+  "mobile": true,
+  "rawSec": 50,
+  "minFps": 20,
+  "player": "bubble-pop",
+  "hooks": [
+    "톡톡 터뜨리는 손맛!",
+    "검은 방울은 누르지 마세요",
+    "몇 개나 터뜨릴까?"
+  ],
+  "hashtags": [
+    "#버블팝",
+    "#터뜨리기"
+  ]
+}
