@@ -1,0 +1,25 @@
+{
+  "id": "color-reaction",
+  "note": "2026-11-29 제시 색을 읽기 전용으로 보고 0.28~0.45초 뒤 그 색 버튼을 누름 (8% 틀림). 치트 없음",
+  "path": "/games/color-reaction/",
+  "needsGpu": true,
+  "runner": "pc",
+  "viewport": {
+    "width": 405,
+    "height": 720
+  },
+  "dpr": 2,
+  "mobile": true,
+  "rawSec": 50,
+  "minFps": 20,
+  "player": "color-reaction",
+  "hooks": [
+    "이 색 맞추기, 몇 초 걸려?",
+    "속는 색 조심!",
+    "눈보다 손이 빨라야 한다"
+  ],
+  "hashtags": [
+    "#반응속도",
+    "#색깔게임"
+  ]
+}
