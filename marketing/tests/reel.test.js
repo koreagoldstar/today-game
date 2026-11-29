@@ -13,8 +13,8 @@ const ROOT = path.resolve(__dirname, "../..");
 const PROFILES = path.join(ROOT, "marketing", "profiles");
 const profiles = fs.readdirSync(PROFILES).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(fs.readFileSync(path.join(PROFILES, f), "utf8")));
 
-test("녹화 프로필: 대상 40개 · 필수 값 · 실제 게임 폴더 · 원본 40~60초", () => {
-  assert.deepEqual(profiles.map((p) => p.id).sort(), ["10-second", "basketball-shootout", "beat-tap", "brick", "bubble-pop", "bubble-sumo-kings", "chick-defense-new", "chick-shield", "claw-master", "crossy", "dino-hunt", "dragon-statue", "drift-chick", "fruit-catch", "homerun-derby", "jump-run", "lava-surfers", "magnet-mayhem", "monster-truck-mayhem", "neon-runner", "ninja-dodge", "ocean-blaster", "penguin-delivery", "pinball", "puzzle-bubble", "racing", "reaction", "rhythm", "rhythm-easy", "sky-island", "slide-2048", "slide-beat", "slime-lab", "snake", "sokoban", "suika", "tower", "typing-rain", "whack-mole", "zombie-run"]);
+test("녹화 프로필: 대상 41개 · 필수 값 · 실제 게임 폴더 · 원본 40~60초", () => {
+  assert.deepEqual(profiles.map((p) => p.id).sort(), ["10-second", "basketball-shootout", "beat-tap", "brick", "bubble-pop", "bubble-sumo-kings", "chick-defense-new", "chick-shield", "claw-master", "color-reaction", "crossy", "dino-hunt", "dragon-statue", "drift-chick", "fruit-catch", "homerun-derby", "jump-run", "lava-surfers", "magnet-mayhem", "monster-truck-mayhem", "neon-runner", "ninja-dodge", "ocean-blaster", "penguin-delivery", "pinball", "puzzle-bubble", "racing", "reaction", "rhythm", "rhythm-easy", "sky-island", "slide-2048", "slide-beat", "slime-lab", "snake", "sokoban", "suika", "tower", "typing-rain", "whack-mole", "zombie-run"]);
   for (const p of profiles) {
     assert.ok(fs.existsSync(path.join(ROOT, "games", p.id, "index.html")), `${p.id} 게임 폴더`);
     assert.match(p.path, new RegExp(`^/games/${p.id}/(\\?(test|bot)=1)?$`), `${p.id} 주소 (점검용 표시 · 게임 속 자동 플레이만 허용)`);
