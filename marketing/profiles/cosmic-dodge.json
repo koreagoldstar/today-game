@@ -1,0 +1,25 @@
+{
+  "id": "cosmic-dodge",
+  "note": "2026-11-29 새로 만든 조종 코드. 운석 · 레이저를 읽고 진짜 드래그로 회피, 치트 옵션 없음",
+  "path": "/games/cosmic-dodge/",
+  "needsGpu": true,
+  "runner": "pc",
+  "viewport": {
+    "width": 405,
+    "height": 720
+  },
+  "dpr": 2,
+  "mobile": true,
+  "rawSec": 50,
+  "minFps": 20,
+  "player": "cosmic-dodge",
+  "hooks": [
+    "운석 비 속을 뚫고 간다!",
+    "레이저 경고 뜨면 바로 피해!",
+    "보스까지 살아남을까?"
+  ],
+  "hashtags": [
+    "#슈팅게임",
+    "#우주회피"
+  ]
+}

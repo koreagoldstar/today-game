@@ -1,0 +1,25 @@
+{
+  "id": "number-hole",
+  "note": "2026-11-29 새로 만든 조종 코드. 먹이 · 라이벌을 읽고 진짜 드래그 조이스틱으로 이동, 치트 옵션 없음",
+  "path": "/games/number-hole/",
+  "needsGpu": true,
+  "runner": "pc",
+  "viewport": {
+    "width": 405,
+    "height": 720
+  },
+  "dpr": 2,
+  "mobile": true,
+  "rawSec": 50,
+  "minFps": 20,
+  "player": "number-hole",
+  "hooks": [
+    "작은 숫자부터 꿀꺽!",
+    "나보다 큰 숫자는 도망쳐!",
+    "몇까지 커질 수 있을까?"
+  ],
+  "hashtags": [
+    "#숫자게임",
+    "#숫자구멍"
+  ]
+}

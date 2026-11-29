@@ -1,0 +1,25 @@
+{
+  "id": "jet-strike",
+  "note": "2026-11-29 새로 만든 조종 코드. 적 탄을 미리 계산해 진짜 드래그로 회피, 치트 옵션 없음",
+  "path": "/games/jet-strike/",
+  "needsGpu": true,
+  "runner": "pc",
+  "viewport": {
+    "width": 405,
+    "height": 720
+  },
+  "dpr": 2,
+  "mobile": true,
+  "rawSec": 50,
+  "minFps": 20,
+  "player": "jet-strike",
+  "hooks": [
+    "탄막 속을 뚫고 보스까지!",
+    "전투기 한 대로 50단계?",
+    "피하면서 쏘는 손맛"
+  ],
+  "hashtags": [
+    "#슈팅게임",
+    "#비행기게임"
+  ]
+}
