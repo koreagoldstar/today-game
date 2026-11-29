@@ -1,0 +1,25 @@
+{
+  "id": "dino-hunt",
+  "note": "2026-11-29 가까운 공룡을 보고 쏘며 거리 유지 (게임 입력). 치트 없음",
+  "path": "/games/dino-hunt/",
+  "needsGpu": true,
+  "runner": "pc",
+  "viewport": {
+    "width": 405,
+    "height": 720
+  },
+  "dpr": 2,
+  "mobile": true,
+  "rawSec": 50,
+  "minFps": 20,
+  "player": "dino-hunt",
+  "hooks": [
+    "공룡 떼가 몰려온다!",
+    "보스 공룡까지 버틸 수 있을까?",
+    "무기 업그레이드 가즈아"
+  ],
+  "hashtags": [
+    "#공룡게임",
+    "#슈팅게임"
+  ]
+}
