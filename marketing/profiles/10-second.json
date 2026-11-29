@@ -1,0 +1,25 @@
+{
+  "id": "10-second",
+  "note": "2026-11-29 스페이스로 시작 · 10초 ±0.35초쯤 멈춤 (사람처럼 차이 남). 치트 없음",
+  "path": "/games/10-second/",
+  "needsGpu": true,
+  "runner": "pc",
+  "viewport": {
+    "width": 405,
+    "height": 720
+  },
+  "dpr": 2,
+  "mobile": true,
+  "rawSec": 50,
+  "minFps": 20,
+  "player": "10-second",
+  "hooks": [
+    "눈 감고 정확히 10초!",
+    "시계 없이 10초 맞출 수 있어?",
+    "0.1초 차이에 웃고 운다"
+  ],
+  "hashtags": [
+    "#10초챌린지",
+    "#타이밍게임"
+  ]
+}
