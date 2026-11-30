@@ -1,0 +1,25 @@
+{
+  "id": "memory",
+  "note": "짝짝 사천성 — 같은 그림 잇기, 마우스",
+  "path": "/games/memory/",
+  "needsGpu": true,
+  "runner": "pc",
+  "viewport": {
+    "width": 405,
+    "height": 720
+  },
+  "dpr": 2,
+  "mobile": true,
+  "rawSec": 50,
+  "minFps": 20,
+  "player": "memory",
+  "hooks": [
+    "같은 그림 두 개를 이어라!",
+    "꺾이는 길은 두 번까지",
+    "판을 다 비울 수 있을까?"
+  ],
+  "hashtags": [
+    "#사천성",
+    "#퍼즐게임"
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "id": "omok",
+  "note": "오목 — AI 와 한 판, 마우스로 둠",
+  "path": "/games/omok/",
+  "needsGpu": true,
+  "runner": "pc",
+  "viewport": {
+    "width": 405,
+    "height": 720
+  },
+  "dpr": 2,
+  "mobile": true,
+  "rawSec": 50,
+  "minFps": 20,
+  "player": "omok",
+  "hooks": [
+    "다섯 개만 이으면 끝!",
+    "AI 랑 한 판 붙어 볼까?",
+    "막을까, 공격할까?"
+  ],
+  "hashtags": [
+    "#오목",
+    "#보드게임"
+  ]
+}
