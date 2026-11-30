@@ -1,0 +1,25 @@
+{
+  "id": "alggagi",
+  "note": "알까기 — 하양이 vs 깜장이, 당겼다 놓기",
+  "path": "/games/alggagi/",
+  "needsGpu": true,
+  "runner": "pc",
+  "viewport": {
+    "width": 405,
+    "height": 720
+  },
+  "dpr": 2,
+  "mobile": true,
+  "rawSec": 50,
+  "minFps": 20,
+  "player": "alggagi",
+  "hooks": [
+    "손가락 한 번에 깜장이 퐁!",
+    "알끼리 딱! 밀어내기 한판",
+    "몇 스테이지까지 갈까?"
+  ],
+  "hashtags": [
+    "#알까기",
+    "#보드게임"
+  ]
+}
