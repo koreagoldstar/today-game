@@ -1,0 +1,25 @@
+{
+  "id": "doodle",
+  "note": "폴짝 하늘 — 발판 점프, 방향키",
+  "path": "/games/doodle/",
+  "needsGpu": true,
+  "runner": "pc",
+  "viewport": {
+    "width": 405,
+    "height": 720
+  },
+  "dpr": 2,
+  "mobile": true,
+  "rawSec": 50,
+  "minFps": 20,
+  "player": "doodle",
+  "hooks": [
+    "발판만 밟고 하늘 끝까지!",
+    "용수철 밟으면 슝~",
+    "어디까지 올라갈 수 있을까?"
+  ],
+  "hashtags": [
+    "#폴짝하늘",
+    "#점프게임"
+  ]
+}
