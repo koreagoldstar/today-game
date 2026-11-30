@@ -1,0 +1,25 @@
+{
+  "id": "rhythm-battle",
+  "note": "2026-11-30 리듬 공통 조종 코드. 악보를 읽기 전용으로 보고 진짜 D F J K 키, 치트 옵션 없음",
+  "path": "/games/rhythm-battle/",
+  "needsGpu": true,
+  "runner": "pc",
+  "viewport": {
+    "width": 405,
+    "height": 720
+  },
+  "dpr": 2,
+  "mobile": true,
+  "rawSec": 50,
+  "minFps": 20,
+  "player": "rhythm-battle",
+  "hooks": [
+    "네 줄 배틀, 박자 싸움!",
+    "콤보 끊기면 진다",
+    "몇 콤보까지 갈까?"
+  ],
+  "hashtags": [
+    "#리듬게임",
+    "#리듬배틀"
+  ]
+}

@@ -31,7 +31,11 @@ function installBot(keys) {
   }, 4);
 }
 
-function make(id, folder) {
+const EXPOSE = "() => ({ state, t: songTime, id: songIndex + ':' + (state === 'play' ? 1 : 0), chart: SONGS[songIndex].chart.map((c) => ({ time: c.time, lane: c.lane })), combo })";
+
+// opt: keys(줄마다 키 코드) · expose(t · chart 시각은 초) · hooks · thumbText — 없으면 4줄 리듬 기본값
+function make(id, folder, opt = {}) {
+  const keys = opt.keys || KEYS;
   return {
     id,
     level: "easy",
@@ -39,19 +43,22 @@ function make(id, folder) {
     genre: "rhythm",
     instrument: {
       script: new RegExp(`/games/${folder}/game\\.js`),
-      expose: "() => ({ state, t: songTime, id: songIndex + ':' + (state === 'play' ? 1 : 0), chart: SONGS[songIndex].chart.map((c) => ({ time: c.time, lane: c.lane })), combo })",
+      expose: opt.expose || EXPOSE,
     },
-    hooks: ["네 줄 리듬, 손가락 꼬인다!", "노트 하나도 안 놓칠 수 있어?", "이 박자 따라갈 수 있어?"],
+    hooks: opt.hooks || ["네 줄 리듬, 손가락 꼬인다!", "노트 하나도 안 놓칠 수 있어?", "이 박자 따라갈 수 있어?"],
     captions: { score: ["퍼펙트!", "콤보!", "착착 맞는다"], fail: ["놓쳤다!"], clear: ["곡 완주!"] },
-    thumbText: ["몇 콤보?", "리듬 게임"],
+    thumbText: opt.thumbText || ["몇 콤보?", "리듬 게임"],
 
     async start(io) {
       await io.page.waitForSelector("#start-btn", { state: "visible", timeout: 15000 });
       await sleep(1000);
       await io.click("#start-btn");
-      await sleep(600);
-      await io.page.evaluate(installBot, KEYS);
-      const ok = await io.page.evaluate(() => window.__reel && window.__reel.peek().state === "play").catch(() => false);
+      await io.page.evaluate(installBot, keys);
+      let ok = false;
+      for (let i = 0; i < 40 && !ok; i++) {
+        await sleep(150); // 카운트다운이 있는 게임은 play 까지 기다림
+        ok = await io.page.evaluate(() => window.__reel && window.__reel.peek().state === "play").catch(() => false);
+      }
       if (ok) io.mark("start", "게임 시작", 0);
       return ok;
     },
@@ -69,7 +76,10 @@ function make(id, folder) {
           io.mark("score", `${s.combo} 콤보`, 1.5);
           combo = s.combo;
         } else if (s.combo < combo) combo = s.combo;
-        if (state === "play" && s.state !== "play" && s.state !== "paused") io.mark(s.state === "over" ? "fail" : "clear", s.state === "over" ? "실패" : "곡 완주!", s.state === "over" ? 2 : 4);
+        if (state === "play" && s.state !== "play" && s.state !== "paused") {
+          const lost = s.state === "over" && s.win !== true; // 미러 · 배틀은 이겨도 state 가 over
+          io.mark(lost ? "fail" : "clear", lost ? "실패" : "곡 완주!", lost ? 2 : 4);
+        }
         state = s.state;
         if (s.state === "clear" || s.state === "over") {
           await sleep(rand(1800, 2400));
