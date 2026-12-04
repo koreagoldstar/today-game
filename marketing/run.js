@@ -9,6 +9,7 @@
  *   node marketing/run.js status                             최근 콘텐츠 상태
  *   node marketing/run.js channels                           채널별 연결 상태 (mock · live)
  *   node marketing/run.js weekly [--monday YYYY-MM-DD]       주간 요약 (보통은 publish 가 월요일에 자동으로)
+ *   node marketing/run.js analyze [--save]                   최근 30일 성과 분석 · 다음 실험 제안 (보기만, 설정은 안 바꿈)
  *   node marketing/run.js ig-connect | threads-connect       토큰 연결 (IG_NEW_TOKEN · THREADS_NEW_TOKEN 환경 변수로)
  * 필요한 환경 변수: UPSTASH_REDIS_REST_URL · UPSTASH_REDIS_REST_TOKEN (없으면 멈춤)
  *   선택: TG_BOT_TOKEN · TG_ADMIN_CHAT_ID (없으면 콘솔 알림) · BLOB_READ_WRITE_TOKEN · LLM_API_KEY · CHANNEL_MODE_*
@@ -181,6 +182,13 @@ async function runThreadsConnect() {
   console.log(`Threads 연결됨: @${r.username} · 만료 ${r.expiresAt.slice(0, 10)} (60일 추정)`);
 }
 
+/** 최근 30일 성과 분석 — 화면에만. --save 면 report:analysis 에도 저장 (제안은 자동 적용 안 함) */
+async function runAnalyze() {
+  const { ctx } = await setup();
+  const rep = await require("./core/analysis").analyze(ctx, Date.now(), { save: argv.includes("--save") });
+  console.log(require("./core/analysis").analysisText(rep, { max: 9 }));
+}
+
 /** 주간 요약 직접 보내기: --monday YYYY-MM-DD (그 월요일 기준 지난주). 이미 보낸 주는 저장된 요약만 보여 줌 */
 async function runWeekly() {
   const { ctx, store } = await setup();
@@ -211,7 +219,7 @@ async function runChannels() {
   for (const name of ctx.registry.names("channel")) console.log(`${name}: ${JSON.stringify(await ctx.registry.get("channel", name).health())}`);
 }
 
-const COMMANDS = { approve: runApprove, weekly: runWeekly, "threads-connect": runThreadsConnect, channels: runChannels, produce: runProduce, publish: runPublish, redo: runRedo, status: runStatus, "ig-connect": runIgConnect, "ig-status": runIgStatus };
+const COMMANDS = { approve: runApprove, weekly: runWeekly, analyze: runAnalyze, "threads-connect": runThreadsConnect, channels: runChannels, produce: runProduce, publish: runPublish, redo: runRedo, status: runStatus, "ig-connect": runIgConnect, "ig-status": runIgStatus };
 if (!COMMANDS[cmd]) {
   console.error(`명령: ${Object.keys(COMMANDS).join(" | ")}`);
   process.exit(2);

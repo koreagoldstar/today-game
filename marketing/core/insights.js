@@ -8,6 +8,7 @@
  */
 const { seoulDay, seoulWeekday, atSeoul } = require("./settings");
 const { weekIdOf } = require("../sources/ranking");
+const { analyze, analysisText } = require("./analysis");
 
 const DAY = 86400000;
 const CHECKS = [1, 3, 7];
@@ -143,7 +144,15 @@ async function weeklyReport(ctx, now = Date.now()) {
   }
   if (fol.length) lines.push(`팔로워: ${fol.join(" · ")}`);
   lines.push(`만든 콘텐츠 ${made.length} — 게시 ${count("PUBLISHED")} · 반려 ${count("REJECTED")} · 기한 지남 ${count("EXPIRED")} · 실패 ${count("FAILED")} · 승인 대기 ${count("READY_FOR_APPROVAL")}`);
-  const report = { week, at: new Date(now).toISOString(), text: lines.join("\n"), posted: posted.length, real: real.length, views, clicks };
+  // 최근 30일 분석 · 다음 주 실험 제안 — 제안만 붙이고 설정은 바꾸지 않음. 분석이 실패해도 주간 요약은 보냄
+  let analysis = null;
+  try {
+    analysis = await analyze(ctx, now);
+    if (analysis.posts.length) lines.push("", analysisText(analysis));
+  } catch (e) {
+    if (ctx.logger) await ctx.logger.warn(`성과 분석 실패: ${e.message}`);
+  }
+  const report = { week, at: new Date(now).toISOString(), text: lines.join("\n"), posted: posted.length, real: real.length, views, clicks, suggestions: analysis ? analysis.suggestions.map((x) => x.key) : [] };
   await store.setJson("report:weekly", report, { ex: 60 * 86400 });
   return report;
 }
