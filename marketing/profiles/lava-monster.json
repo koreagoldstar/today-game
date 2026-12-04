@@ -1,0 +1,25 @@
+{
+  "id": "lava-monster",
+  "note": "용암 괴물 — 횡스크롤 물총, 키보드",
+  "path": "/games/lava-monster/",
+  "needsGpu": true,
+  "runner": "pc",
+  "viewport": {
+    "width": 405,
+    "height": 720
+  },
+  "dpr": 2,
+  "mobile": true,
+  "rawSec": 50,
+  "minFps": 20,
+  "player": "lava-monster",
+  "hooks": [
+    "용암 괴물을 물총으로 식혀라!",
+    "구덩이 조심, 폴짝!",
+    "보스까지 갈 수 있을까?"
+  ],
+  "hashtags": [
+    "#용암괴물",
+    "#액션게임"
+  ]
+}

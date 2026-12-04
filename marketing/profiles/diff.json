@@ -1,0 +1,25 @@
+{
+  "id": "diff",
+  "note": "다른 그림 찾기 — 마우스로 다른 곳 누르기",
+  "path": "/games/diff/",
+  "needsGpu": true,
+  "runner": "pc",
+  "viewport": {
+    "width": 405,
+    "height": 720
+  },
+  "dpr": 2,
+  "mobile": true,
+  "rawSec": 50,
+  "minFps": 20,
+  "player": "diff",
+  "hooks": [
+    "다른 곳, 몇 초 만에 찾아?",
+    "눈 크게 뜨고 찾아봐!",
+    "틀리면 5초 감점!"
+  ],
+  "hashtags": [
+    "#다른그림찾기",
+    "#숨은그림찾기"
+  ]
+}
