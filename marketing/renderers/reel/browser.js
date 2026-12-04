@@ -155,11 +155,11 @@ async function newGameContext(browser, opts = {}) {
  * 저장소 파일은 그대로이고, 이 녹화 브라우저 안에서만 적용된다.
  * 조작은 여전히 실제 입력 이벤트로만 한다.
  */
-async function instrumentRoute(ctx, { script, expose }) {
+async function instrumentRoute(ctx, { script, expose, append }) {
   await ctx.route(script, async (route) => {
     const res = await route.fetch();
     let body = await res.text();
-    const at = body.lastIndexOf("})();");
+    const at = append ? body.length : body.lastIndexOf("})();"); // append: IIFE 가 아닌 모듈 스크립트 — 맨 끝(모듈 범위)에 붙임
     if (at < 0) return route.fulfill({ response: res, body });
     body = body.slice(0, at) + `\n;try { window.__reel = { peek: ${expose} }; } catch (_) {}\n` + body.slice(at);
     return route.fulfill({ response: res, body, headers: { ...res.headers(), "content-type": "text/javascript; charset=utf-8" } });
