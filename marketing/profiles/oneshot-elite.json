@@ -1,0 +1,25 @@
+{
+  "id": "oneshot-elite",
+  "note": "ONE SHOT 원샷 엘리트 — 3D 저격, 끌어서 조준",
+  "path": "/games/oneshot-elite/",
+  "needsGpu": true,
+  "runner": "pc",
+  "viewport": {
+    "width": 405,
+    "height": 720
+  },
+  "dpr": 2,
+  "mobile": true,
+  "rawSec": 50,
+  "minFps": 20,
+  "player": "oneshot-elite",
+  "hooks": [
+    "단 한 발, 머리를 노려라",
+    "숨 참고… 탕!",
+    "몇 미터까지 맞힐 수 있을까?"
+  ],
+  "hashtags": [
+    "#저격게임",
+    "#원샷"
+  ]
+}
