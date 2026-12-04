@@ -21,7 +21,11 @@ function fakeTelegram() {
     if (init.body instanceof FormData) for (const [k, v] of init.body.entries()) params[k] = typeof v === "string" ? v : "[파일]";
     else params = JSON.parse(init.body);
     let result = true;
-    if (method === "getUpdates") result = updates.filter((u) => u.update_id >= (params.offset || 0));
+    if (method === "getUpdates") {
+      // 진짜처럼: offset 을 주면 그보다 작은 번호는 확인된 것으로 지워짐
+      if (params.offset) for (let i = updates.length - 1; i >= 0; i--) if (updates[i].update_id < params.offset) updates.splice(i, 1);
+      result = updates.slice(0, params.limit || 100);
+    }
     if (method === "sendMessage" || method === "sendVideo") result = { message_id: ++mid, chat: { id: Number(params.chat_id) } };
     calls.push({ method, params, result });
     return { ok: true, status: 200, json: async () => ({ ok: true, result }) };
@@ -40,7 +44,8 @@ function fakeTelegram() {
   const lastApproval = () => approvals().pop();
   const button = (msg, prefix) => msg.params.reply_markup.inline_keyboard.flat().find((b) => b.callback_data.startsWith(prefix)).callback_data;
   const texts = () => calls.filter((c) => c.method === "sendMessage").map((c) => c.params.text);
-  return { fetchImpl, calls, press, repeat, reply, approvals, lastApproval, button, texts };
+  const resetIds = (n) => (uid = n); // 업데이트가 며칠 없으면 텔레그램이 번호를 새로 매김
+  return { fetchImpl, calls, press, repeat, reply, approvals, lastApproval, button, texts, resetIds, updates };
 }
 
 function setup(opts) {
@@ -50,6 +55,19 @@ function setup(opts) {
   base.registry.register("notifier", "default", telegram.notifier);
   return { ...base, tg, telegram };
 }
+
+test("업데이트 번호가 낮은 값부터 새로 매겨져도 승인 버튼을 놓치지 않음 (2026-12-04 실제 사고)", async () => {
+  const { ctx, tg, telegram, store } = setup();
+  const doc = await produce(ctx, PLAN);
+  tg.resetIds(900);
+  tg.reply("안녕", 1);
+  await telegram.processUpdates();
+  assert.equal(tg.updates.length, 0, "처리한 것은 확인되어 사라짐");
+  tg.resetIds(5); // 예전보다 작은 번호
+  tg.press(tg.button(tg.lastApproval(), "ok|"));
+  assert.equal((await telegram.processUpdates()).callbacks, 1);
+  assert.equal((await store.getContent(doc.id)).status, "SCHEDULED");
+});
 
 test("승인 요청: 영상 + 문구 + 예정 시각 + 검수 + UTM + 버튼 (버튼 데이터 64바이트 이하)", async () => {
   const { ctx, tg } = setup();
@@ -82,7 +100,7 @@ test("승인 버튼 → 예약 · 같은 버튼 두 번 → 한 번만 · 다른
   assert.equal(d.status, "SCHEDULED");
   assert.equal(d.approval.by, "telegram:admin");
   assert.ok(tg.calls.some((c) => c.method === "answerCallbackQuery"));
-  assert.deepEqual(await telegram.processUpdates(), { callbacks: 0, messages: 0, ignored: 0 }, "offset 덕분에 다시 처리 안 함");
+  assert.deepEqual(await telegram.processUpdates(), { callbacks: 0, messages: 0, ignored: 0 }, "확인(지움) 덕분에 다시 처리 안 함");
   clock.set("2026-11-09T19:20:00+09:00");
   await publishDue(ctx);
   d = await store.getContent(doc.id);
