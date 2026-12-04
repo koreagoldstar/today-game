@@ -1,0 +1,25 @@
+{
+  "id": "penalty-kick",
+  "note": "승부차기 히어로 — 3D, 슛은 밀어 놓기 · 골키퍼는 버튼",
+  "path": "/games/penalty-kick/",
+  "needsGpu": true,
+  "runner": "pc",
+  "viewport": {
+    "width": 405,
+    "height": 720
+  },
+  "dpr": 2,
+  "mobile": true,
+  "rawSec": 50,
+  "minFps": 20,
+  "player": "penalty-kick",
+  "hooks": [
+    "구석으로 꽂아 넣어!",
+    "막을 수 있을까? 몸을 날려!",
+    "승부차기 한 판 승부"
+  ],
+  "hashtags": [
+    "#승부차기",
+    "#축구게임"
+  ]
+}
