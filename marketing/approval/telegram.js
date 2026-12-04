@@ -188,11 +188,13 @@ function createTelegram({ store, approval, settings, token, chatId, fetchImpl, l
 
   /** 쌓인 업데이트 처리 — 허용한 대화방만, 같은 버튼은 한 번만 */
   async function processUpdates() {
-    const offset = Number((await store.getJson("tg:offset")) || 0);
-    const updates = await tg.call("getUpdates", { offset, timeout: 0, allowed_updates: ["message", "callback_query"] });
+    // 저장한 offset 을 넘기지 않는다: 업데이트가 며칠 없으면 텔레그램이 번호를 낮은 값부터 새로 매기는데,
+    // 옛 offset 을 넘기면 그보다 작은 새 업데이트(승인 버튼)를 받기도 전에 버린다 (2026-12-04 실제로 승인이 사라짐).
+    // 쌓인 것을 다 받고 → 번호별로 한 번만 처리 → 마지막 번호+1 로 확인(지움).
+    const updates = await tg.call("getUpdates", { timeout: 0, allowed_updates: ["message", "callback_query"] });
     const done = { callbacks: 0, messages: 0, ignored: 0 };
     for (const u of updates) {
-      await store.setJson("tg:offset", u.update_id + 1);
+      if (!(await store.setJson(`tg:u:${u.update_id}`, 1, { nx: true, ex: 3 * 86400 }))) continue;
       const q = u.callback_query;
       const m = u.message;
       const from = q ? q.message && q.message.chat && String(q.message.chat.id) : m && m.chat && String(m.chat.id);
@@ -209,6 +211,8 @@ function createTelegram({ store, approval, settings, token, chatId, fetchImpl, l
         if (await onMessage(m)) done.messages++;
       }
     }
+    // 처리한 것까지 확인 — 받은 번호 중 가장 큰 것 기준 (번호가 새로 매겨져도 이번에 받은 것만 지움)
+    if (updates.length) await tg.call("getUpdates", { offset: Math.max(...updates.map((u) => u.update_id)) + 1, limit: 1, timeout: 0 });
     return done;
   }
 
