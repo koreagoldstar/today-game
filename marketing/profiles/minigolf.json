@@ -1,0 +1,25 @@
+{
+  "id": "minigolf",
+  "note": "홀인원 골프 3D — 스윙 버튼 3번",
+  "path": "/games/minigolf/",
+  "needsGpu": true,
+  "runner": "pc",
+  "viewport": {
+    "width": 405,
+    "height": 720
+  },
+  "dpr": 2,
+  "mobile": true,
+  "rawSec": 50,
+  "minFps": 20,
+  "player": "minigolf",
+  "hooks": [
+    "홀인원 나올까?",
+    "힘 조절이 생명!",
+    "파 72, 몇 타에 끝낼까?"
+  ],
+  "hashtags": [
+    "#골프게임",
+    "#홀인원"
+  ]
+}

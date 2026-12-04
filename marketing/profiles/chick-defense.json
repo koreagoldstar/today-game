@@ -1,0 +1,25 @@
+{
+  "id": "chick-defense",
+  "note": "둥지 디펜스(옛 2D) — 타워 고르고 자리 누르기",
+  "path": "/games/chick-defense/",
+  "needsGpu": true,
+  "runner": "pc",
+  "viewport": {
+    "width": 405,
+    "height": 720
+  },
+  "dpr": 2,
+  "mobile": true,
+  "rawSec": 50,
+  "minFps": 20,
+  "player": "chick-defense",
+  "hooks": [
+    "병아리 타워로 둥지를 지켜라!",
+    "어디에 세워야 다 막을까?",
+    "몇 단계까지 버틸까?"
+  ],
+  "hashtags": [
+    "#타워디펜스",
+    "#둥지디펜스"
+  ]
+}

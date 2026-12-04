@@ -1,0 +1,25 @@
+{
+  "id": "one-shot",
+  "note": "한 발 저격 — 2D 저격, 끌어서 조준",
+  "path": "/games/one-shot/",
+  "needsGpu": true,
+  "runner": "pc",
+  "viewport": {
+    "width": 405,
+    "height": 720
+  },
+  "dpr": 2,
+  "mobile": true,
+  "rawSec": 50,
+  "minFps": 20,
+  "player": "one-shot",
+  "hooks": [
+    "한 발에 맞혀라!",
+    "숨 참고… 탕!",
+    "바람까지 계산해야 해"
+  ],
+  "hashtags": [
+    "#저격게임",
+    "#한발저격"
+  ]
+}
