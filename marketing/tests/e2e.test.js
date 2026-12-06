@@ -22,6 +22,7 @@ const KEY = "e2e-admin-key-0123456789abcdef";
 test("하루 흐름 전체: 편성 → 제작 → 승인(텔레그램 · 웹) → 게시 → 다음 날 재활용 → 주간 요약", async () => {
   const base = makeCtx({ start: "2026-11-11T08:07:00+09:00" });
   const { ctx, store, registry, clock } = base;
+  await require("../core/settings").saveSettings(store, { publishOnApprove: false }); // 웹 관리자 승인도 정해진 시각 모드로 (흐름 시험)
   for (const s of ["quiz", "fortune", "ranking", "challenge", "recycle", "new-game"]) registry.register("source", s, require(`../sources/${s}`));
   registry.register("renderer", "image", require("../renderers/image"));
   registry.register("copywriter", "default", createCopywriter({ store, env: {} }));
