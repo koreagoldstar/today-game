@@ -6,6 +6,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { execFileSync } = require("child_process");
 
 const ROOT = path.join(__dirname, "..");
 const ORIGIN = "https://www.todaygame.co.kr";
@@ -14,6 +15,7 @@ const STATIC_PAGES = [
   { path: "/", priority: "1.0" },
   { path: "/rankings/", priority: "0.8" },
   { path: "/fame/", priority: "0.6" },
+  { path: "/board/", priority: "0.4" },
   // 개인정보처리방침 · 이용약관은 잠시 숨김 (다시 보이면 아래 두 줄을 되살림)
   // { path: "/privacy/", priority: "0.3" },
   // { path: "/terms/", priority: "0.3" },
@@ -42,8 +44,19 @@ function gamePriority(game) {
   return "0.7";
 }
 
+/** 그 주소 폴더(홈은 index.html)의 마지막 커밋 날짜. git 이 없으면 생략 */
+function lastmod(urlPath) {
+  const target = urlPath === "/" ? "index.html" : urlPath.replace(/^\/|\/$/g, "");
+  try {
+    return execFileSync("git", ["log", "-1", "--format=%cs", "--", target], { cwd: ROOT, encoding: "utf8" }).trim();
+  } catch (_) {
+    return "";
+  }
+}
+
 function urlTag(loc, priority) {
-  return `  <url><loc>${loc}</loc><priority>${priority}</priority></url>`;
+  const day = lastmod(loc.slice(ORIGIN.length));
+  return `  <url><loc>${loc}</loc>${day ? `<lastmod>${day}</lastmod>` : ""}<priority>${priority}</priority></url>`;
 }
 
 function buildSitemap(games = loadGames()) {

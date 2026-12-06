@@ -305,12 +305,15 @@ canvas {
 }
 
 .jihyeok-line {
+  /* h1 안의 둘째 줄 (리듬 톡톡과 h1 이 겹치지 않게) */
+  display: block;
   margin: 6px 0 10px !important;
-  font-family: "Bagel Fat One", "Jua", cursive;
+  /* p 였을 때 실제로 보이던 글꼴 · 줄 높이 그대로 */
+  font-family: Jua, system-ui, sans-serif;
   font-size: clamp(28px, 8vw, 40px) !important;
   color: #7dffb0 !important;
   font-weight: 400;
-  line-height: 1.1;
+  line-height: 1.45;
   text-shadow:
     0 0 18px rgba(125, 255, 176, 0.75),
     0 0 36px rgba(125, 255, 176, 0.35);

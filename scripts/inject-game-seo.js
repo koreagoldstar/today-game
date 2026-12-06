@@ -174,7 +174,7 @@ function renderLd(game) {
         gamePlatform: "웹 브라우저",
         applicationCategory: "Game",
         isAccessibleForFree: true,
-        publisher: { "@type": "Organization", name: "오늘의 게임", url: `${SITE}/` },
+        publisher: { "@type": "Organization", "@id": `${SITE}/#org`, name: "오늘의 게임", url: `${SITE}/` },
       },
       {
         "@type": "BreadcrumbList",
