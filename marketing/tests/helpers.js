@@ -63,7 +63,7 @@ function makeCtx({ settings: patch = {}, sameBytes = false, failThreads = null, 
   registry.register("notifier", "default", { notify: async (event, doc) => void events.push({ event, id: doc && doc.id }) });
   registry.register("media", "default", { put: async (f) => ({ url: `https://media.test/${path.basename(f.path)}` }) });
 
-  const settings = validate(merge(DEFAULTS, patch));
+  const settings = validate(merge(DEFAULTS, { publishOnApprove: false, ...patch })); // 기존 시험은 정해진 시각 모드 — 즉시 게시는 image.test 에서 따로
   let t = Date.parse(start);
   const clock = { now: () => t, set: (iso) => (t = Date.parse(iso)), add: (ms) => (t += ms) };
   const ctx = { store, registry, settings, logger: createLogger(store, { echo: false }), now: clock.now };

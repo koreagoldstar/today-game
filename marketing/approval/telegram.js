@@ -35,7 +35,7 @@ function approvalText(doc, nextAt) {
     `🎮 승인 요청 — ${(doc.render && doc.render.meta.title) || doc.plan.sourceId}`,
     `콘텐츠 ${doc.id} · 버전 ${doc.version} · ${doc.render ? doc.render.kind : ""} ${doc.render && doc.render.meta.durationSec ? `${doc.render.meta.durationSec}초` : ""}`,
     `채널: ${doc.channels.map((c) => CH_KO[c] || c).join(", ")}`,
-    `게시 예정: ${nextAt ? kst(nextAt) : "승인하면 다음 빈 자리"}`,
+    `게시 예정: ${nextAt === "now" ? "승인하면 바로" : nextAt ? kst(nextAt) : "승인하면 다음 빈 자리"}`,
     `검수: ${doc.qc ? (doc.qc.passed ? `통과 (${doc.qc.checks.length}항목)` : `불합격 ${fails.map((c) => c.reason).join(" / ")}`) : "-"}`,
     "",
   ];
@@ -105,6 +105,7 @@ function createTelegram({ store, approval, settings, token, chatId, fetchImpl, l
     let nextAt = null;
     try {
       nextAt = nextSlot(settings, doc, slotCounts(await store.listContents(200), doc.slot, doc.id), now());
+      if (Date.parse(nextAt) <= now()) nextAt = "now";
     } catch (_) {}
     const m = await send(approvalText(doc, nextAt), { reply_markup: keyboard(doc) });
     await remember(m.message_id, { kind: "approval", id: doc.id, version: doc.version });
@@ -137,7 +138,7 @@ function createTelegram({ store, approval, settings, token, chatId, fetchImpl, l
     try {
       if (act === "ok") {
         const d = await approval.approve(id, { version: Number(version), ...who });
-        reply = `✅ 승인 — ${kst(d.scheduledAt)} 게시 예정`;
+        reply = Date.parse(d.scheduledAt) <= now() + 60000 ? "✅ 승인 — 바로 게시합니다 (몇 초 안에)" : `✅ 승인 — ${kst(d.scheduledAt)} 게시 예정 (오늘 자리가 차서)`;
       } else if (act === "no") {
         const m = await send(`반려 사유를 이 메시지에 답장으로 보내 주세요. (${id} · 버전 ${version})`, { reply_markup: { force_reply: true } });
         await remember(m.message_id, { kind: "reject", id, version: Number(version) });

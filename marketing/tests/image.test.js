@@ -150,8 +150,19 @@ test("자료가 모자라면(NO_DATA) 실패 알림 없이 취소 — 다음 후
   assert.equal(r.status, "CANCELLED", "게시된 피드가 없으면 재활용 안 함");
 });
 
-test("그날만 맞는 콘텐츠(운세 · 챌린지): 시각이 지났으면 10분 뒤, 다음 날로 미루지 않고, 날이 지나면 기한 지남", () => {
+test("승인 즉시 게시(기본): 오늘 자리가 남으면 지금, 찼으면 다음 날 정해진 시각, 그날만 맞는 콘텐츠도 지금", () => {
   const s = validate(merge(DEFAULTS, {}));
+  assert.equal(s.publishOnApprove, true);
+  const t = Date.parse("2026-12-06T08:00:00+09:00");
+  const feed = { slot: "feed", channels: ["instagram"], status: "READY_FOR_APPROVAL" };
+  assert.equal(nextSlot(s, feed, {}, t), new Date(t).toISOString());
+  assert.equal(nextSlot(s, feed, { "2026-12-06": 1 }, t), new Date("2026-12-07T19:00:00+09:00").toISOString(), "하루 상한은 그대로");
+  assert.equal(nextSlot(s, { ...feed, slot: "story", plan: { validDay: "2026-12-06" } }, {}, t), new Date(t).toISOString());
+  assert.throws(() => nextSlot(s, { ...feed, slot: "story", plan: { validDay: "2026-12-05" } }, {}, t), /2026-12-05 에만/);
+});
+
+test("그날만 맞는 콘텐츠(운세 · 챌린지): 시각이 지났으면 10분 뒤, 다음 날로 미루지 않고, 날이 지나면 기한 지남", () => {
+  const s = validate(merge(DEFAULTS, { publishOnApprove: false }));
   const doc = { slot: "story", channels: ["instagram"], plan: { validDay: "2026-11-09" }, status: "READY_FOR_APPROVAL", readyAt: "2026-11-08T23:10:00Z" };
   const t = Date.parse("2026-11-09T10:00:00+09:00");
   assert.equal(nextSlot(s, doc, {}, t), new Date(t + 600000).toISOString());

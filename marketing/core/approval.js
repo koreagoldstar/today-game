@@ -33,10 +33,11 @@ function slotCounts(list, slot, exceptId) {
 
 const slotCap = (settings, doc) => Math.min(...doc.channels.map((ch) => (settings.dailyCaps[ch] || {})[doc.slot] || 0));
 
-/** 설정한 시각(서울) 중 10분 뒤 이후이고 그날 자리가 남은 첫 시각 */
+/** 승인 즉시 게시면 지금(오늘 자리가 남았을 때), 아니면 설정한 시각(서울) 중 10분 뒤 이후이고 그날 자리가 남은 첫 시각 */
 function nextSlot(settings, doc, counts, now = Date.now()) {
   const cap = slotCap(settings, doc);
   let day = seoulDay(now);
+  if (settings.publishOnApprove && (!doc.plan || !doc.plan.validDay || doc.plan.validDay === day) && (counts[day] || 0) < cap) return new Date(now).toISOString();
   const only = doc.plan && doc.plan.validDay; // 그날만 맞는 콘텐츠: 그날 안에서만, 시각이 지났으면 10분 뒤
   if (only) {
     if (only !== day) throw new ActionError(`${only} 에만 맞는 콘텐츠라 지금은 올릴 수 없습니다.`);
