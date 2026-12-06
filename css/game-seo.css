@@ -62,6 +62,21 @@
   opacity: 1;
 }
 
+.seo-about ul {
+  margin: 0 0 8px;
+  padding-left: 1.2em;
+}
+
+.seo-about li,
+.overlay .seo-about li,
+#title .seo-about li {
+  margin: 2px 0 0;
+  font-size: 14px;
+  color: #1a1a1a !important;
+  text-shadow: none !important;
+  text-align: left;
+}
+
 /* Keep crawler copy in HTML, but never steal width/height from the game stage. */
 body > .seo-about {
   position: absolute;
@@ -101,7 +116,8 @@ body > .seo-about {
 #title .seo-about h3,
 #title .seo-about p,
 #title .seo-about dt,
-#title .seo-about dd {
+#title .seo-about dd,
+#title .seo-about li {
   font-size: 12px;
 }
 

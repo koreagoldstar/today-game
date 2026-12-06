@@ -10,7 +10,7 @@ const path = require("path");
 const GAMES = require("./game-seo-data");
 
 const ROOT = path.join(__dirname, "..");
-const CSS_HREF = "/css/game-seo.css?v=3";
+const CSS_HREF = "/css/game-seo.css?v=4";
 const SCRIPT_SRC = "/js/game-seo.js?v=1";
 const START = "<!-- seo:game:start -->";
 const END = "<!-- seo:game:end -->";
@@ -21,6 +21,12 @@ function escapeHtml(s) {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+/** 잘하는 팁 (있는 게임만) */
+function renderTips(tips) {
+  if (!tips || !tips.length) return [];
+  return [`  <h3>잘하는 팁</h3>`, `  <ul>`, ...tips.map((t) => `    <li>${escapeHtml(t)}</li>`), `  </ul>`];
 }
 
 function renderSeo(game) {
@@ -51,6 +57,7 @@ function renderSeo(game) {
     `  <p>${intro}</p>`,
     `  <h3>플레이 방법</h3>`,
     `  <p>${escapeHtml(game.how)}</p>`,
+    ...renderTips(game.tips),
     `  <h3>자주 묻는 질문</h3>`,
     `  <dl>`,
     faq,
@@ -62,7 +69,7 @@ function renderSeo(game) {
 
 function ensureCssLink(html) {
   if (/\/css\/game-seo\.css/.test(html)) {
-    return html.replace(/\/css\/game-seo\.css(\?v=\d+)?/g, "/css/game-seo.css?v=3");
+    return html.replace(/\/css\/game-seo\.css(\?v=\d+)?/g, "/css/game-seo.css?v=4");
   }
   if (html.includes("</head>")) {
     return html.replace("</head>", `    <link rel="stylesheet" href="${CSS_HREF}" />\n  </head>`);
