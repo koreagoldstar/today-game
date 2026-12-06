@@ -81,7 +81,7 @@ function ensureSeoScript(html) {
 }
 
 function injectBlock(html, block) {
-  const re = new RegExp(`${START}[\\s\\S]*?${END}\\n?`);
+  const re = new RegExp(`${START}[\\s\\S]*?${END}\\r?\\n?`);
   if (re.test(html)) return html.replace(re, `${block}\n`);
   if (html.includes("</body>")) {
     return html.replace("</body>", `    ${block}\n  </body>`);
@@ -154,6 +154,49 @@ function ensureHead(html, game) {
   return html.replace("</head>", `${block}\n  </head>`);
 }
 
+/* ---------- 구조화 데이터(JSON-LD): 게임 정보 + 이동 경로. 표시 마크 사이를 매번 새로 씀 ---------- */
+const LD_START = "<!-- seo:ld:start -->";
+const LD_END = "<!-- seo:ld:end -->";
+
+function renderLd(game) {
+  const entry = mainByDir.get(game.id);
+  const url = `${SITE}/games/${game.id}/`;
+  const data = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "VideoGame",
+        name: game.title,
+        url,
+        description: describe(game),
+        image: shareImage(game.id, entry),
+        inLanguage: "ko-KR",
+        gamePlatform: "웹 브라우저",
+        applicationCategory: "Game",
+        isAccessibleForFree: true,
+        publisher: { "@type": "Organization", name: "오늘의 게임", url: `${SITE}/` },
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "오늘의 게임", item: `${SITE}/` },
+          { "@type": "ListItem", position: 2, name: game.title, item: url },
+        ],
+      },
+    ],
+  };
+  // "<" 를 막아 </script> 로 끊기지 않게
+  const json = JSON.stringify(data).replace(/</g, "\\u003c");
+  return `${LD_START}\n    <script type="application/ld+json">${json}</script>\n    ${LD_END}`;
+}
+
+function ensureLd(html, game) {
+  const block = renderLd(game);
+  const re = new RegExp(`${LD_START}[\\s\\S]*?${LD_END}`);
+  if (re.test(html)) return html.replace(re, block);
+  return html.replace("</head>", `    ${block}\n  </head>`);
+}
+
 function patchGame(game) {
   const file = path.join(ROOT, "games", game.id, "index.html");
   if (!fs.existsSync(file)) {
@@ -162,6 +205,7 @@ function patchGame(game) {
   }
   let html = fs.readFileSync(file, "utf8");
   html = ensureHead(html, game);
+  html = ensureLd(html, game);
   html = ensureCssLink(html);
   html = injectBlock(html, renderSeo(game));
   html = ensureSeoScript(html);
