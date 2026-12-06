@@ -11,7 +11,7 @@ const GAMES = require("./game-seo-data");
 
 const ROOT = path.join(__dirname, "..");
 const CSS_HREF = "/css/game-seo.css?v=4";
-const SCRIPT_SRC = "/js/game-seo.js?v=1";
+const SCRIPT_SRC = "/js/game-seo.js?v=2";
 const START = "<!-- seo:game:start -->";
 const END = "<!-- seo:game:end -->";
 
@@ -79,7 +79,7 @@ function ensureCssLink(html) {
 
 function ensureSeoScript(html) {
   if (html.includes("/js/game-seo.js")) {
-    return html.replace(/\/js\/game-seo\.js(\?v=\d+)?/g, "/js/game-seo.js?v=1");
+    return html.replace(/\/js\/game-seo\.js(\?v=\d+)?/g, "/js/game-seo.js?v=2");
   }
   if (html.includes("</body>")) {
     return html.replace("</body>", `    <script src="${SCRIPT_SRC}"></script>\n  </body>`);

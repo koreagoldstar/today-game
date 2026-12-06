@@ -157,7 +157,20 @@
     return { ...meta, chart: cleaned };
   }
 
-  const SONGS = SONG_META.map((m, i) => buildChart(m, i));
+  // 진짜 노래 (songs.js · 음악을 분석해 만든 노트) — 목록 맨 앞
+  const REAL_SONGS = (window.RHYTHM_REAL_SONGS || []).map((s) => ({
+    name: s.name,
+    bpm: s.bpm,
+    style: "real",
+    diff: 2,
+    real: true,
+    src: s.src,
+    track: -1,
+    rate: 1,
+    offset: 0,
+    chart: (s.chart || []).map((n) => ({ lane: n.lane, time: n.time })),
+  }));
+  const SONGS = [...REAL_SONGS, ...SONG_META.map((m, i) => buildChart(m, i))];
 
   const canvas = document.getElementById("game");
   const ctx = canvas.getContext("2d");
@@ -363,9 +376,47 @@
     }, stepMs);
   }
 
+  let realPending = false;
+  function startRealSong(song) {
+    const audio = new Audio(song.src);
+    audio.loop = false;
+    audio.preload = "auto";
+    audio.volume = 0.85;
+    audio.load();
+    musicAudio = audio;
+    realPending = true; // 앞쪽 여유(-0.6초)가 끝나면 0초부터 재생
+    musicBeat = 0;
+    const stepMs = (60 / song.bpm) * 1000;
+    musicTimer = setInterval(() => {
+      if (state !== "play") return;
+      beatPulse = musicBeat % 4 === 0 ? 1 : 0.35;
+      musicBeat += 1;
+    }, stepMs);
+  }
+  function syncRealSong(song) {
+    const a = musicAudio;
+    if (!song.real || !a) return;
+    if (realPending && songTime >= 0) {
+      realPending = false;
+      try {
+        a.currentTime = 0;
+        const p = a.play();
+        if (p && p.catch) p.catch(() => {});
+      } catch (_) {}
+    } else if (!realPending && !a.paused && a.currentTime > 0.05) {
+      // 화면 시간이 음악과 어긋나지 않게 (조금씩만 당김)
+      const d = a.currentTime - songTime;
+      songTime += Math.abs(d) > 0.25 ? d : d * 0.2;
+    }
+  }
+
   function startMusic(song) {
     stopMusic();
     ensureAudio();
+    if (song.real) {
+      startRealSong(song);
+      return;
+    }
     const track = TRACKS[song.track] || TRACKS[0];
     const audio = new Audio(track.src);
     audio.loop = true;
@@ -597,7 +648,7 @@
       stopMusic();
       state = "clear";
       if (songIndex >= SONGS.length - 1) {
-        document.getElementById("all-detail").textContent = `50곡 완주! 총점 ${score} · 최대 콤보 ${maxCombo}`;
+        document.getElementById("all-detail").textContent = `${SONGS.length}곡 완주! 총점 ${score} · 최대 콤보 ${maxCombo}`;
         showOverlay("all");
         if (window.TodayGameRank) {
       TodayGameRank.mount({ gameId: "rhythm", gameTitle: "리듬 톡톡", formParent: document.getElementById("allclear") });
@@ -855,6 +906,7 @@
 
     if (state === "play") {
       songTime += dt;
+      syncRealSong(SONGS[songIndex]);
       spawnNotes();
       updateNotes();
       particles = particles.filter((p) => {
@@ -925,7 +977,7 @@
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "song-item" + (i === songIndex ? " on" : "");
-      btn.innerHTML = `<span>${i + 1}. ${song.name}</span><span class="bpm">BPM ${song.bpm}</span>`;
+      btn.innerHTML = `<span>${i + 1}. ${song.name}${song.real ? ' <b class="new">NEW</b>' : ""}</span><span class="bpm">${song.real ? "진짜 노래 · " : ""}BPM ${song.bpm}</span>`;
       btn.addEventListener("click", () => {
         songIndex = i;
         label.textContent = `${i + 1}. ${song.name}`;
@@ -1002,11 +1054,16 @@
       pause() {
         if (state !== "play") return false;
         state = "paused";
+        if (musicAudio && SONGS[songIndex].real) musicAudio.pause();
         return true;
       },
       resume() {
         if (state !== "paused") return false;
         state = "play";
+        if (musicAudio && SONGS[songIndex].real && !realPending) {
+          const p = musicAudio.play();
+          if (p && p.catch) p.catch(() => {});
+        }
         if (typeof last !== "undefined") last = performance.now();
         return true;
       },

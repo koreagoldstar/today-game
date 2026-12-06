@@ -532,3 +532,35 @@ a {
   width: 8px;
   height: 8px;
 }
+
+/* 시작 화면: 좁은 휴대폰에서도 곡 목록 · 설명이 눌려 사라지지 않게 (안을 위아래로 밀어 봄) */
+#title {
+  justify-content: flex-start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+#title > * {
+  flex-shrink: 0;
+}
+#title > :first-child {
+  margin-top: auto;
+}
+#title > :last-child {
+  margin-bottom: auto;
+}
+#title .song-list {
+  height: min(30vh, 200px);
+  max-height: none;
+}
+.song-item .new {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #ff4d9a;
+  color: #fff;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  vertical-align: 1px;
+}
