@@ -8,6 +8,7 @@
  *  오류 구분: TOKEN · PERMISSION · RATE_LIMIT · MEDIA · NETWORK · INVALID · UNKNOWN
  *  비공식 API · 비밀번호 로그인 · 브라우저 매크로는 쓰지 않는다.
  */
+const fs = require("fs");
 const { CAPS } = require("./caps");
 const { encrypt, decrypt } = require("../core/secret");
 
@@ -129,6 +130,16 @@ async function refreshInstagram(store, { env = process.env, fetchImpl, now = Dat
   }
 }
 
+/** 그림 한 장 → 5초짜리 영상 (무음 트랙 포함). 같은 파일 옆에 한 번만 만든다 */
+async function stillVideo(file) {
+  const out = file.replace(/\.\w+$/, "") + ".ig.mp4";
+  if (fs.existsSync(out)) return out;
+  const { run, FFMPEG } = require("../renderers/reel/encode");
+  await run(FFMPEG, ["-y", "-loop", "1", "-framerate", "30", "-t", "5", "-i", file, "-f", "lavfi", "-t", "5", "-i", "anullsrc=r=44100:cl=stereo", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "aac", "-b:a", "128k", "-shortest", "-movflags", "+faststart", out + ".tmp.mp4"]);
+  fs.renameSync(out + ".tmp.mp4", out);
+  return out;
+}
+
 /* ---------------- 채널 ---------------- */
 
 const finalCaption = (copy) => [String(copy.caption || "").trim(), (copy.hashtags || []).join(" ")].filter(Boolean).join("\n\n");
@@ -140,7 +151,8 @@ function create({ env = process.env, store, fetchImpl = fetch, sleep = (ms) => n
     const r = await store.getJson("channel:instagram");
     if (!r) throw Object.assign(new Error("인스타그램 계정이 연결되지 않았습니다 (node marketing/run.js ig-connect)."), { kind: "TOKEN", retryable: false });
     if (r.status === "expired" || (!r.neverExpires && Date.parse(r.expiresAt) <= Date.now())) throw Object.assign(new Error("인스타그램 토큰이 만료되었습니다. 다시 연결해 주세요."), { kind: "TOKEN", retryable: false });
-    return { call: api({ token: decrypt(r.tokenEnc, env), fetchImpl, host: r.host || HOST }), uid: r.userId, mode: r.mode || "instagram" };
+    const token = decrypt(r.tokenEnc, env);
+    return { call: api({ token, fetchImpl, host: r.host || HOST }), uid: r.userId, mode: r.mode || "instagram", token };
   }
 
   async function waitFinished(call, id) {
@@ -155,28 +167,52 @@ function create({ env = process.env, store, fetchImpl = fetch, sleep = (ms) => n
     throw Object.assign(new Error("Meta 미디어 처리 시간이 길어 다음 실행에서 이어서 확인"), { kind: "UNKNOWN", retryable: true });
   }
 
-  async function container(call, uid, item) {
+  /** 이 PC 에 있는 파일(공개 주소 없음)을 Meta 로 직접 올린다 — resumable 업로드 (통합 로그인 graph.facebook.com 만, 영상만 받음) */
+  async function upload(s, params, file) {
+    if (s.mode !== "facebook") throw Object.assign(new Error("파일 직접 올리기는 통합 로그인(Facebook) 토큰에서만 됩니다."), { kind: "INVALID", retryable: false });
+    const id = (await s.call("POST", `/${s.uid}/media`, { ...params, upload_type: "resumable" })).id;
+    const body = fs.readFileSync(file);
+    let res;
+    try {
+      res = await fetchImpl(`https://rupload.facebook.com/ig-api-upload/${process.env.INSTAGRAM_API_VERSION || "v27.0"}/${id}`, { method: "POST", headers: { Authorization: `OAuth ${s.token}`, offset: "0", file_size: String(body.length) }, body });
+    } catch (e) {
+      throw Object.assign(new Error(`Meta 업로드 서버에 연결하지 못했습니다: ${String(e.message).split(s.token).join("***")}`), { kind: "NETWORK", retryable: true });
+    }
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data || data.error || data.success === false) throw classify(res.status, (data && data.error) || { message: (data && data.message) || `업로드 실패 HTTP ${res.status}` });
+    return id;
+  }
+
+  /** 공개 주소가 있으면 주소로, 없으면 이 PC 파일을 올린다. 인스타는 이미지 파일 직접 올리기를 받지 않아 이미지는 5초 영상으로 바꾼다 (2026-12-07 관리자) */
+  async function media(s, f, what, params, { image = false } = {}) {
+    if (f && /^https:\/\//.test(f.url || "")) return (await s.call("POST", `/${s.uid}/media`, { ...params, [image ? "image_url" : "video_url"]: f.url })).id;
+    if (!f || !f.path || !fs.existsSync(f.path)) throw Object.assign(new Error(`${what} 파일이 없습니다 (공개 주소도 없음).`), { kind: "INVALID", retryable: false });
+    if (image) params = { ...params, media_type: params.media_type || "VIDEO" };
+    return upload(s, params, image ? await stillVideo(f.path) : f.path);
+  }
+
+  async function container(s, item) {
     const caption = finalCaption(item.copy);
-    const https = (f, what) => {
-      if (!f || !/^https:\/\//.test(f.url || "")) throw Object.assign(new Error(`${what} 공개 주소(https)가 없습니다 (Blob 업로드 확인).`), { kind: "INVALID", retryable: false });
-      return f.url;
-    };
     if (item.kind === "reel") {
       const cover = fileOf(item, "cover");
-      return (await call("POST", `/${uid}/media`, { media_type: "REELS", video_url: https(fileOf(item, "video"), "영상"), caption, share_to_feed: "true", ...(cover && cover.url ? { cover_url: cover.url } : {}) })).id;
+      return media(s, fileOf(item, "video"), "영상", { media_type: "REELS", caption, share_to_feed: "true", ...(cover && cover.url ? { cover_url: cover.url } : {}) });
     }
-    if (item.kind === "image") return (await call("POST", `/${uid}/media`, { image_url: https(fileOf(item, "image"), "이미지"), caption })).id;
+    if (item.kind === "image") {
+      const f = fileOf(item, "image");
+      return f && f.url ? media(s, f, "이미지", { caption }, { image: true }) : media(s, f, "이미지", { media_type: "REELS", caption, share_to_feed: "true" }, { image: true });
+    }
     if (item.kind === "story") {
       const v = fileOf(item, "video");
-      return (await call("POST", `/${uid}/media`, v ? { media_type: "STORIES", video_url: https(v, "영상") } : { media_type: "STORIES", image_url: https(fileOf(item, "image"), "이미지") })).id;
+      return v ? media(s, v, "영상", { media_type: "STORIES" }) : media(s, fileOf(item, "image"), "이미지", { media_type: "STORIES" }, { image: true });
     }
     if (item.kind === "carousel") {
       const slides = item.files.filter((f) => f.role === "slide");
       if (slides.length < 2 || slides.length > CAPS.instagram.carousel.maxItems) throw Object.assign(new Error(`캐러셀은 2~${CAPS.instagram.carousel.maxItems}장입니다.`), { kind: "INVALID", retryable: false });
+      const call = s.call;
       const children = [];
-      for (const s of slides) children.push((await call("POST", `/${uid}/media`, { image_url: https(s, "슬라이드"), is_carousel_item: "true" })).id);
+      for (const x of slides) children.push(await media(s, x, "슬라이드", { is_carousel_item: "true" }, { image: true }));
       for (const c of children) await waitFinished(call, c);
-      return (await call("POST", `/${uid}/media`, { media_type: "CAROUSEL", children: children.join(","), caption })).id;
+      return (await call("POST", `/${s.uid}/media`, { media_type: "CAROUSEL", children: children.join(","), caption })).id;
     }
     throw Object.assign(new Error(`인스타그램이 받지 않는 형식: ${item.kind}`), { kind: "INVALID", retryable: false });
   }
@@ -204,9 +240,10 @@ function create({ env = process.env, store, fetchImpl = fetch, sleep = (ms) => n
     mock: false,
     capabilities: () => CAPS.instagram,
     async publish(item, { save } = {}) {
-      const { call, uid } = await session();
+      const s = await session();
+      const { call, uid } = s;
       await quotaOk(call, uid);
-      const containerId = await container(call, uid, item);
+      const containerId = await container(s, item);
       if (save) await save({ containerId });
       const st = await waitFinished(call, containerId);
       if (st === "PUBLISHED") return (await findPublished(call, uid, item)) || { postId: containerId };

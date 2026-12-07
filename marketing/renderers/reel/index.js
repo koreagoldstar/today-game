@@ -67,7 +67,7 @@ module.exports = {
     if (doc.plan.clipFile) clip = readClip(doc.plan.clipFile);
     else if (process.env.MKT_RUNNER === "actions" && profile.runner === "pc") clip = await stockClip(store, profile.id, doc.id, out);
     else {
-      const meta = await recordGame(profile, { outDir: path.join(out, "clips"), render: ctx.render, log });
+      const meta = await recordGame(profile, { outDir: path.join(out, "clips"), render: ctx.render || process.env.MKT_RENDER, log }); // 이 PC 예약 실행은 MKT_RENDER=gpu
       if (!meta.ok) throw new Error(`녹화 실패 (${meta.stage}): ${meta.reason}`);
       clip = readClip(meta.file);
     }

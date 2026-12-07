@@ -1,5 +1,6 @@
 "use strict";
 /* PHASE 6 — 인스타그램 실제 게시 모듈 (가짜 Meta 서버로): 게시 흐름 · permalink · 오류 구분 · 이어가기 · 토큰 암호화 · 만료 · 갱신 */
+const fs = require("fs");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createFakeUpstash } = require("../core/memory-redis");
@@ -16,11 +17,16 @@ function fakeMeta({ accountType = "BUSINESS", statuses = ["IN_PROGRESS", "FINISH
   const media = new Map();
   async function fetchImpl(url, init = {}) {
     const u = new URL(url);
+    if (u.host === "rupload.facebook.com") {
+      calls.push({ method: "UPLOAD", path: u.pathname, headers: init.headers, size: init.body.length });
+      return { ok: true, status: 200, json: async () => ({ success: true, message: "Upload successful." }) };
+    }
     const params = Object.fromEntries(init.body ? new URLSearchParams(init.body) : u.searchParams);
     const path = u.pathname.replace(/^\/v\d+\.\d+/, "");
     calls.push({ method: init.method || "GET", path, params });
     const reply = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
     for (const [p, err] of Object.entries(failOn)) if (path.includes(p)) return reply({ error: err }, 400);
+    if (path === "/1784") return reply({ id: "1784", username: "todaygame.co.kr" });
     if (path === "/me") return reply({ user_id: "1784", username: "todaygame.co.kr", account_type: accountType, followers_count: 12 });
     if (path === "/refresh_access_token") return reply({ access_token: "NEW-LONG-TOKEN", token_type: "bearer", expires_in: 5184000 });
     if (path.endsWith("/content_publishing_limit")) return reply({ data: [{ quota_usage: 1, config: { quota_total: 100 } }] });
@@ -210,4 +216,32 @@ test("지표: 릴스는 시청 시간, 이미지는 프로필 방문까지 묻�
   assert.doesNotMatch(asked[0], /profile_visits/);
   assert.match(asked[1], /profile_visits/);
   assert.match(asked[2], /\/1784\/insights\?.*profile_views.*period=day/);
+});
+
+test("이 PC 파일(공개 주소 없음): 영상은 resumable 로 직접 올리고, 캐러셀 그림은 영상 항목으로 올린다", async () => {
+  const os = require("os");
+  const path = require("path");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ig-local-"));
+  const file = (n, body) => (fs.writeFileSync(path.join(dir, n), body), path.join(dir, n));
+  const video = file("r.mp4", "VIDEO-BYTES");
+  const slides = ["s1", "s2"].map((n) => (file(`${n}.ig.mp4`, "STILL"), { role: "slide", path: file(`${n}.png`, "PNG") })); // .ig.mp4 이 있으면 FFmpeg 없이 그대로 씀
+  const mem = createFakeUpstash({ jitter: false });
+  const store = createStore({ url: mem.url, token: mem.token, fetchImpl: mem.fetchImpl });
+  const meta = fakeMeta();
+  await ig.connectInstagram(store, "EAA-SYSTEM-TOKEN", { env: ENV, fetchImpl: meta.fetchImpl, igUserId: "1784" });
+  const ch = ig.create({ env: ENV, store, fetchImpl: meta.fetchImpl, sleep: async () => {}, pollMax: 4 });
+  assert.equal((await ch.publish({ ...reelItem, files: [{ role: "video", path: video }] })).postId, "m-900");
+  const reel = meta.calls.find((c) => c.params && c.params.media_type === "REELS");
+  assert.equal(reel.params.upload_type, "resumable");
+  assert.equal(reel.params.video_url, undefined);
+  const up = meta.calls.find((c) => c.method === "UPLOAD");
+  assert.equal(up.headers.Authorization, "OAuth EAA-SYSTEM-TOKEN");
+  assert.equal(up.headers.file_size, String("VIDEO-BYTES".length));
+  meta.calls.length = 0;
+  await ch.publish({ ...reelItem, kind: "carousel", files: slides });
+  const items = meta.calls.filter((c) => c.params && c.params.is_carousel_item);
+  assert.equal(items.length, 2);
+  assert.ok(items.every((c) => c.params.media_type === "VIDEO" && c.params.upload_type === "resumable" && !c.params.image_url));
+  assert.equal(meta.calls.filter((c) => c.method === "UPLOAD").length, 2);
+  await assert.rejects(ch.publish({ ...reelItem, files: [{ role: "video", path: path.join(dir, "없음.mp4") }] }), /파일이 없습니다/);
 });

@@ -19,6 +19,13 @@
 - PHASE 11 통합 시험 · Blob 정리 · 문서 완료, 시험용 push 트리거 제거, PR 생성 (`docs/REPORT_PHASE_11.md`, 시험 91/91). **master 병합 · Vercel 배포는 관리자.**
 - 설치: `cd marketing && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci` (Pretendard · Claude SDK · playwright 1.65 — 크롬은 시스템 것을 씀).
 
+## 2026-12-07 바뀐 실행 방식 (먼저 읽기)
+
+- Vercel Blob 이 1GB 초과(녹화 재고 911MB)로 **2026-12-26 까지 정지**. 관리자 결정: **영상 · 이미지는 이 PC 에 두고 이 PC 에서 인스타로 올린다.**
+- 제작 · 게시는 GitHub Actions 가 아니라 이 PC 작업 스케줄러: `TodayGame-Promo-Publish`(10분마다) · `TodayGame-Promo-Produce`(08:07 · 로그온) → `pc/promo-run.ps1` (녹화 전용 사본 `D:프로젝트	odaygame-stock`, `MKT_MEDIA=local` · `MKT_RENDER=gpu`). 등록: `pc/install-promo-task.ps1`. 기록 `out/promo-log.txt`. Actions 워크플로 mkt-produce · mkt-publish 는 꺼 둠(gh workflow disable).
+- 인스타: 공개 주소가 없으면 resumable 업로드(graph.facebook.com 통합 로그인만). 인스타는 이미지 파일 직접 올리기를 안 받아 **이미지는 5초 영상**으로 바꿔 올린다(피드 그림 → 릴스, 캐러셀 → 영상 항목, 스토리 그림 → 영상 스토리).
+- 게시 시각에 PC 가 꺼져 있으면 켜진 뒤 첫 실행 때 게시. 녹화 재고(record-stock) 작업은 지움 — 제작 때 바로 녹화.
+
 ## 꼭 지킬 것 (지시서 요약)
 
 1. 기존 사이트 · 게임 · 랭킹 · 챌린지 · URL · SEO · 배포를 훼손하지 않는다. 새 코드는 `marketing/`, `api/mkt-*.js`, `api/_mkt/`, `mkt-admin/`, `.github/workflows/mkt-*.yml` 에만.
