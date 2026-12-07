@@ -67,6 +67,10 @@ function output(key, value) {
 
 const brief = (d) => `${d.id} ${KO[d.status] || d.status}${d.failure ? ` [${d.failure.stage}] ${d.failure.reason}` : ""}`;
 
+// 게임 영상이 검수에서 떨어지면(화면이 거의 안 움직이는 게임 등) 그 게임은 planner 가 7일 빼므로 다시 계획해 다른 게임으로 — 최대 3번
+const qcFailedGame = (p, doc) => p.sourceType === "game" && doc.status === "FAILED" && doc.failure && doc.failure.stage === "QC";
+const QC_TRIES = 3;
+
 /** 한 자리(story · feed) 만들기: 후보를 앞에서부터, 자료가 모자라 취소되면(NO_DATA) 다음 후보 */
 async function produceSlot(ctx, slot) {
   const { planSlot, produceGate, TYPES } = require("./core/planner");
@@ -77,17 +81,24 @@ async function produceSlot(ctx, slot) {
   if (type && !TYPES[type]) throw new Error(`유형은 ${Object.keys(TYPES).join(" · ")} 중 하나입니다.`);
   const game = opt("--game");
   if (game && !/^[\w-]{1,60}$/.test(game)) throw new Error("게임 id 형식이 올바르지 않습니다.");
-  const { plans, ranked } = await planSlot(ctx, slot, type ? { types: [type] } : {});
-  if (ranked.length) console.log(`게임 순위: ${ranked.map((g) => `${g.id}(${g.eligible ? g.score : "제외"})`).join(" ")}`);
-  if (game && slot === "feed") plans.unshift({ slot: "feed", kind: "reel", sourceType: "game", sourceId: game, renderer: "reel", channels: settings.channels, reason: `관리자 지정: ${game}` });
   const skipped = [];
-  for (const p of plans) {
-    const doc = await produce(ctx, p);
-    if (doc.status === "CANCELLED" && doc.skipped) {
-      skipped.push(`${p.sourceType}: ${doc.skipped}`);
-      continue;
+  tries: for (let n = 0; n < QC_TRIES; n++) {
+    const { plans, ranked } = await planSlot(ctx, slot, type ? { types: [type] } : {});
+    if (ranked.length) console.log(`게임 순위: ${ranked.map((g) => `${g.id}(${g.eligible ? g.score : "제외"})`).join(" ")}`);
+    if (game && slot === "feed") plans.unshift({ slot: "feed", kind: "reel", sourceType: "game", sourceId: game, renderer: "reel", channels: settings.channels, reason: `관리자 지정: ${game}` });
+    for (const p of plans) {
+      const doc = await produce(ctx, p);
+      if (doc.status === "CANCELLED" && doc.skipped) {
+        skipped.push(`${p.sourceType}: ${doc.skipped}`);
+        continue;
+      }
+      if (!game && n < QC_TRIES - 1 && qcFailedGame(p, doc)) {
+        skipped.push(`${p.sourceId}: 검수 실패`);
+        continue tries;
+      }
+      return { slot, doc, skipped };
     }
-    return { slot, doc, skipped };
+    break;
   }
   return { slot, skipped: skipped.length ? skipped.join(" / ") : "만들 수 있는 후보가 없습니다" };
 }
@@ -101,14 +112,21 @@ async function produceAhead(ctx) {
   const gate = produceGate(await store.listContents(100), settings, day, "feed");
   if (!gate.ok) return { slot: "feed", day, skipped: gate.reason.replace("오늘", "내일") };
   const skipped = [];
-  for (const p of (await planSlot(ctx, "feed", { now: t })).plans) {
-    if (p.validDay) continue;
-    const doc = await produce(ctx, { ...p, forDay: day, reason: `${p.reason || p.sourceType} (내일 ${day} 것 미리)` });
-    if (doc.status === "CANCELLED" && doc.skipped) {
-      skipped.push(`${p.sourceType}: ${doc.skipped}`);
-      continue;
+  tries: for (let n = 0; n < QC_TRIES; n++) {
+    for (const p of (await planSlot(ctx, "feed", { now: t })).plans) {
+      if (p.validDay) continue;
+      const doc = await produce(ctx, { ...p, forDay: day, reason: `${p.reason || p.sourceType} (내일 ${day} 것 미리)` });
+      if (doc.status === "CANCELLED" && doc.skipped) {
+        skipped.push(`${p.sourceType}: ${doc.skipped}`);
+        continue;
+      }
+      if (n < QC_TRIES - 1 && qcFailedGame(p, doc)) {
+        skipped.push(`${p.sourceId}: 검수 실패`);
+        continue tries;
+      }
+      return { slot: "feed", day, doc, skipped };
     }
-    return { slot: "feed", day, doc, skipped };
+    break;
   }
   return { slot: "feed", day, skipped: skipped.length ? skipped.join(" / ") : "미리 만들 후보가 없습니다" };
 }
