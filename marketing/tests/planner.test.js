@@ -120,3 +120,14 @@ test("성장 3단계: 유형 비율 — 가장 모자란 유형 · 그 유형을
   assert.equal(s.hooks.length, 5);
   assert.ok(s.expect);
 });
+
+test("검수에서 떨어진 게임은 7일 동안 다시 고르지 않음 (다른 단계 실패 · 7일 지난 것은 그대로)", async () => {
+  const qc = (g, d) => ({ ...made(g, d, "FAILED"), failure: { stage: "QC", reason: "화면이 거의 안 움직임" } });
+  const c = ctxWith([qc("reaction", 1), qc("claw-master", 8), { ...made("sky-island", 1, "FAILED"), failure: { stage: "RENDERING", reason: "녹화 실패" } }]);
+  await c.seed();
+  const by = Object.fromEntries((await scoreGames(c, { now: NOW, runner: "pc" })).map((g) => [g.id, g]));
+  assert.equal(by.reaction.eligible, false);
+  assert.deepEqual(by.reaction.reasons, ["최근 7일 안 검수 실패"]);
+  assert.ok(by["claw-master"].eligible && by["claw-master"].score > 0);
+  assert.ok(by["sky-island"].score > 0);
+});
