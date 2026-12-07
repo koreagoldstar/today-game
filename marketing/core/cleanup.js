@@ -5,6 +5,8 @@
  *    플랫폼은 게시할 때 이미 파일을 가져갔으므로 지워도 게시물은 그대로다. 콘텐츠 기록은 남기고 render.mediaRemovedAt 만 표시.
  *  - PC 녹화 재고: 쓴 지 clipUsedDays(3일) 지난 것, 녹화 clipMaxDays(25일) 지난 것 (저장소 기록이 30일 뒤 사라지기 전에).
  */
+const fs = require("fs");
+const path = require("path");
 const { listClips } = require("./clips");
 const { listProfiles } = require("../renderers/reel/record");
 
@@ -54,4 +56,37 @@ async function cleanupMedia(ctx, now = Date.now(), { contentDays = 30, clipUsedD
   return out;
 }
 
-module.exports = { cleanupMedia };
+/**
+ * 이 PC 에 두고 쓰는 파일 정리 (MKT_MEDIA=local, 2026-12-07~) — 하루 한 번.
+ *  out/clips: 녹화 원본 · 재고 — 제작 때 바로 쓰고 끝나므로 clipDays(3일) 지난 것
+ *  out/reels · out/images: 콘텐츠 결과물(+ 인스타용 .ig.mp4) — 승인 72시간 · 예약 최대 30일이라 contentDays(35일) 지난 것
+ *  파일 수정 시각으로 판단, 빈 폴더도 지운다. out 밖은 건드리지 않는다.
+ */
+function cleanupLocal(outDir, now = Date.now(), { clipDays = 3, contentDays = 35 } = {}) {
+  const res = { files: 0, bytes: 0, dirs: 0 };
+  const walk = (dir, maxAge) => {
+    if (!fs.existsSync(dir)) return;
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) {
+        walk(p, maxAge);
+        if (!fs.readdirSync(p).length) {
+          fs.rmdirSync(p);
+          res.dirs++;
+        }
+      } else if (e.isFile()) {
+        const st = fs.statSync(p);
+        if (now - st.mtimeMs > maxAge) {
+          fs.unlinkSync(p);
+          res.files++;
+          res.bytes += st.size;
+        }
+      }
+    }
+  };
+  walk(path.join(outDir, "clips"), clipDays * DAY);
+  for (const d of ["reels", "images"]) walk(path.join(outDir, d), contentDays * DAY);
+  return res;
+}
+
+module.exports = { cleanupMedia, cleanupLocal };

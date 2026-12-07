@@ -2,7 +2,7 @@
 "use strict";
 /*
  * 자동 실행 명령 (GitHub Actions · 이 PC 공용)
- *   node marketing/run.js produce [--force] [--slot story|feed] [--type quiz|ranking|…] [--game <id>]
+ *   node marketing/run.js produce [--ahead] [--force] [--slot story|feed] [--type quiz|ranking|…] [--game <id>]
  *        매일 08:00 — 스토리(운세 · 챌린지 · 재활용 돌아가며) + 피드(요일 편성표) → 편집 → 문구 → 검수 → 승인 요청
  *   node marketing/run.js publish                            30분마다 — 텔레그램 답 처리 → 기한 지남 · 멈춘 제작 정리 → 승인 + 시각 지난 것만 게시
  *   node marketing/run.js redo                               관리자가 누른 "문구 다시 · 다시 제작" 처리
@@ -92,6 +92,27 @@ async function produceSlot(ctx, slot) {
   return { slot, skipped: skipped.length ? skipped.join(" / ") : "만들 수 있는 후보가 없습니다" };
 }
 
+/** 내일 피드 미리 만들기 (--ahead, 이 PC 가 켜져 있을 때) — 날짜에 묶인 유형(운세 · 챌린지 등 validDay)과 스토리는 그날 만든다 */
+async function produceAhead(ctx) {
+  const { planSlot, produceGate } = require("./core/planner");
+  const { store, settings } = ctx;
+  const t = Date.parse(`${seoulDay()}T12:00:00+09:00`) + 86400000;
+  const day = seoulDay(t);
+  const gate = produceGate(await store.listContents(100), settings, day, "feed");
+  if (!gate.ok) return { slot: "feed", day, skipped: gate.reason.replace("오늘", "내일") };
+  const skipped = [];
+  for (const p of (await planSlot(ctx, "feed", { now: t })).plans) {
+    if (p.validDay) continue;
+    const doc = await produce(ctx, { ...p, forDay: day, reason: `${p.reason || p.sourceType} (내일 ${day} 것 미리)` });
+    if (doc.status === "CANCELLED" && doc.skipped) {
+      skipped.push(`${p.sourceType}: ${doc.skipped}`);
+      continue;
+    }
+    return { slot: "feed", day, doc, skipped };
+  }
+  return { slot: "feed", day, skipped: skipped.length ? skipped.join(" / ") : "미리 만들 후보가 없습니다" };
+}
+
 async function runProduce() {
   const { ctx, store } = await setup();
   ctx.registry.register("renderer", "reel", require("./renderers/reel"));
@@ -102,6 +123,7 @@ async function runProduce() {
   try {
     await store.withLock("produce", 3600, async () => {
       for (const slot of slots) results.push(await produceSlot(ctx, slot));
+      if (argv.includes("--ahead") && !only) results.push({ ...(await produceAhead(ctx)), ahead: true });
     });
   } catch (e) {
     await store.jobEnd(job, { status: "FAILED", error: e.message });
@@ -109,7 +131,7 @@ async function runProduce() {
   }
   const failed = results.some((r) => r.doc && r.doc.status === "FAILED");
   await store.jobEnd(job, { status: failed ? "FAILED" : "DONE", result: results.map((r) => `${r.slot}: ${r.doc ? r.doc.id : `건너뜀 (${r.skipped})`}`).join(" · ") });
-  for (const r of results) console.log(`${r.slot === "story" ? "스토리" : "피드"} ${r.doc ? `제작: ${brief(r.doc)}${r.skipped && r.skipped.length ? ` (앞 후보 건너뜀: ${r.skipped.join(" / ")})` : ""}` : `건너뜀: ${r.skipped}`}`);
+  for (const r of results) console.log(`${r.ahead ? `내일(${r.day}) ` : ""}${r.slot === "story" ? "스토리" : "피드"} ${r.doc ? `제작: ${brief(r.doc)}${r.skipped && r.skipped.length ? ` (앞 후보 건너뜀: ${r.skipped.join(" / ")})` : ""}` : `건너뜀: ${r.skipped}`}`);
   if (failed) process.exitCode = 1;
 }
 
@@ -133,6 +155,13 @@ async function runPublish() {
     console.log(`팔로워: ${JSON.stringify(await insights.recordFollowers(ctx))}`);
     console.log(`계정 지표(그제 · 어제): ${JSON.stringify(await insights.recordAccount(ctx))}`);
     console.log(`오래된 미디어 정리: ${JSON.stringify(await require("./core/cleanup").cleanupMedia(ctx).catch((e) => ({ error: e.message })))}`);
+    if (process.env.MKT_MEDIA === "local") {
+      try {
+        console.log(`이 PC 오래된 파일 정리: ${JSON.stringify(require("./core/cleanup").cleanupLocal(path.join(__dirname, "out")))}`);
+      } catch (e) {
+        console.log(`이 PC 파일 정리 실패: ${e.message}`);
+      }
+    }
   }
   const r = await publishDue(ctx);
   // 성과: 게시 1 · 3 · 7일 뒤 지표 (실제 게시만), 월요일엔 지난주 요약을 텔레그램으로

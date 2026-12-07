@@ -15,7 +15,7 @@ class Abort extends Error {}
 
 function newContent(plan, { now = Date.now(), by = "planner" } = {}) {
   const at = new Date(now).toISOString();
-  const day = seoulDay(now);
+  const day = plan.forDay || seoulDay(now); // 미리 만들기: 그 날짜의 콘텐츠로
   return {
     id: `${day}-${plan.slot || "feed"}-${crypto.randomBytes(3).toString("hex")}`,
     dateKey: day,

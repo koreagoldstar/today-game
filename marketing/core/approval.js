@@ -37,13 +37,15 @@ const slotCap = (settings, doc) => Math.min(...doc.channels.map((ch) => (setting
 function nextSlot(settings, doc, counts, now = Date.now()) {
   const cap = slotCap(settings, doc);
   let day = seoulDay(now);
-  if (settings.publishOnApprove && (!doc.plan || !doc.plan.validDay || doc.plan.validDay === day) && (counts[day] || 0) < cap) return new Date(now).toISOString();
+  const ahead = doc.plan && doc.plan.forDay && doc.plan.forDay > day; // 미리 만든 내일 것: 그날 게시 시각부터
+  if (settings.publishOnApprove && !ahead && (!doc.plan || !doc.plan.validDay || doc.plan.validDay === day) && (counts[day] || 0) < cap) return new Date(now).toISOString();
   const only = doc.plan && doc.plan.validDay; // 그날만 맞는 콘텐츠: 그날 안에서만, 시각이 지났으면 10분 뒤
   if (only) {
     if (only !== day) throw new ActionError(`${only} 에만 맞는 콘텐츠라 지금은 올릴 수 없습니다.`);
     if ((counts[day] || 0) >= cap) throw new ActionError(`오늘 ${doc.slot === "story" ? "스토리" : "피드"} 자리가 이미 찼습니다.`);
     return new Date(Math.max(atSeoul(day, settings.postTimes[doc.slot]), now + 10 * 60000)).toISOString();
   }
+  if (ahead) day = doc.plan.forDay;
   for (let i = 0; i < 30; i++) {
     const at = atSeoul(day, settings.postTimes[doc.slot]);
     if (at >= now + 10 * 60000 && (counts[day] || 0) < cap) return new Date(at).toISOString();
