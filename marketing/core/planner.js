@@ -56,6 +56,8 @@ async function scoreGames(ctx, { now = Date.now(), runner = process.env.MKT_RUNN
   const lastAt = {};
   for (const d of games) if (USED.includes(d.status)) lastAt[d.source.sourceId] = Math.max(lastAt[d.source.sourceId] || 0, Date.parse(d.createdAt));
   const last = games.find((d) => !["FAILED", "CANCELLED"].includes(d.status));
+  // 검수에서 떨어진 게임(예: 화면이 거의 안 움직이는 10초 맞추기)은 7일 동안 다시 고르지 않는다 — 안 그러면 매번 같은 게임을 골라 실패
+  const qcFailed = new Set(games.filter((d) => d.status === "FAILED" && d.failure && d.failure.stage === "QC" && now - Date.parse(d.createdAt) < 7 * DAY).map((d) => d.source.sourceId));
   const catalog = Object.fromEntries(readCatalog().map((g) => [g.id, g]));
   const out = [];
   const excluded = settings.excludeGames || [];
@@ -66,6 +68,10 @@ async function scoreGames(ctx, { now = Date.now(), runner = process.env.MKT_RUNN
     }
     if (posted.has(id)) {
       out.push({ id, score: -1, eligible: false, reasons: ["이미 게시함"] });
+      continue;
+    }
+    if (qcFailed.has(id)) {
+      out.push({ id, score: -1, eligible: false, reasons: ["최근 7일 안 검수 실패"] });
       continue;
     }
     const p = loadProfile(id);
