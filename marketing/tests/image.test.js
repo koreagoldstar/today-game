@@ -159,6 +159,7 @@ test("승인 즉시 게시(기본): 오늘 자리가 남으면 지금, 찼으면
   assert.equal(nextSlot(s, feed, { "2026-12-06": 1 }, t), new Date("2026-12-07T19:00:00+09:00").toISOString(), "하루 상한은 그대로");
   assert.equal(nextSlot(s, { ...feed, slot: "story", plan: { validDay: "2026-12-06" } }, {}, t), new Date(t).toISOString());
   assert.throws(() => nextSlot(s, { ...feed, slot: "story", plan: { validDay: "2026-12-05" } }, {}, t), /2026-12-05 에만/);
+  assert.equal(nextSlot(s, { ...feed, plan: { forDay: "2026-12-07" } }, {}, t), new Date("2026-12-07T19:00:00+09:00").toISOString(), "미리 만든 내일 것은 오늘 비어도 내일 시각에");
 });
 
 test("그날만 맞는 콘텐츠(운세 · 챌린지): 시각이 지났으면 10분 뒤, 다음 날로 미루지 않고, 날이 지나면 기한 지남", () => {

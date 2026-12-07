@@ -41,3 +41,27 @@ test("Blob 정리: 지울 것만 지우고 콘텐츠 기록은 남김", async ()
   const none = makeCtx();
   assert.deepEqual(await cleanupMedia(none.ctx, NOW), { skipped: "미디어 저장소 없음" }, "helpers 의 media 에는 remove 가 없음");
 });
+
+test("이 PC 파일 정리: 녹화 원본 3일 · 결과물 35일 지난 것만, 빈 폴더도, out 의 다른 것은 그대로", () => {
+  const fs = require("fs");
+  const os = require("os");
+  const { cleanupLocal } = require("../core/cleanup");
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), "mkt-out-"));
+  const mk = (rel, ageDays) => {
+    const p = path.join(out, rel);
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    fs.writeFileSync(p, "x");
+    const t = (NOW - ageDays * DAY) / 1000;
+    fs.utimesSync(p, t, t);
+    return p;
+  };
+  const oldClip = mk("clips/lava/a.mp4", 4);
+  const newClip = mk("clips/lava/b.mp4", 1);
+  const oldReel = mk("reels/2026-11-01-feed-aa/reel.mp4", 40);
+  const newImg = mk("images/2026-12-19-feed-bb/slide-01.ig.mp4", 10);
+  const log = mk("promo-log.txt", 100);
+  const r = cleanupLocal(out, NOW);
+  assert.equal(r.files, 2);
+  assert.ok(!fs.existsSync(oldClip) && !fs.existsSync(oldReel) && !fs.existsSync(path.dirname(oldReel)));
+  assert.ok(fs.existsSync(newClip) && fs.existsSync(newImg) && fs.existsSync(log));
+});

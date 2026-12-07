@@ -1,6 +1,6 @@
 ﻿# 홍보 제작 · 게시를 이 PC 에서 (2026-12-07 관리자: 영상 · 이미지는 이 PC 에 두고 여기서 인스타로 올림 — Blob · Actions 대신)
 #   promo-run.ps1 -Cmd publish   10분마다: 텔레그램 승인 처리 → 시각 된 것 게시 → 지표
-#   promo-run.ps1 -Cmd produce   매일 08:07 · 로그온 때: 그날 스토리 · 피드 제작(이미 만들었으면 건너뜀) → 텔레그램 승인 요청
+#   promo-run.ps1 -Cmd produce   매일 08:07 · 로그온 때: 그날 스토리 · 피드 + 내일 피드 미리 제작(이미 만들었으면 건너뜀) → 텔레그램 승인 요청
 # 녹화 전용 사본(.stock-recorder)에서만. produce 때만 origin/master 로 맞춘다 (10분마다 맞추면 도는 중인 제작 파일을 바꿀 수 있음).
 # 파일: marketing/out (git 제외 — 맞춰도 지워지지 않음). 기록: marketing/out/promo-log.txt
 param([ValidateSet("publish", "produce")][string]$Cmd = "publish")
@@ -33,7 +33,8 @@ try {
   }
   $env:MKT_MEDIA = "local"
   $env:MKT_RENDER = "gpu"
-  & cmd /c "cd /d `"$mk`" && node run.js $Cmd >> `"$log`" 2>&1"
+  $extra = if ($Cmd -eq "produce") { "--ahead" } else { "" } # 켜져 있을 때 내일 피드도 미리
+  & cmd /c "cd /d `"$mk`" && node run.js $Cmd $extra >> `"$log`" 2>&1"
   $code = $LASTEXITCODE
   Log "끝 (코드 $code)"
   exit $code
