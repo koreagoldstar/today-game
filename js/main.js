@@ -735,7 +735,7 @@
     {
       id: "rhythm-easy",
       title: "리듬 톡톡 지혁이용",
-      tag: "쉬운 모드 · 55곡",
+      tag: "쉬운 모드 · 59곡",
       href: "/games/rhythm-easy/",
       thumb: "/assets/thumbs/sm/rhythm.webp",
       category: "jihyeok",
@@ -743,7 +743,7 @@
     {
       id: "rhythm",
       title: "리듬 톡톡",
-      tag: "리듬 · 55곡 · 새 노래 5곡",
+      tag: "리듬 · 59곡 · 새 노래 9곡",
       href: "/games/rhythm/",
       thumb: "/assets/thumbs/sm/rhythm.webp",
       category: "sports",
