@@ -2,12 +2,12 @@
 #   promo-run.ps1 -Cmd publish   10분마다: 텔레그램 승인 처리 → 시각 된 것 게시 → 지표
 #   promo-run.ps1 -Cmd produce   매일 08:07 · 로그온 때: 그날 스토리 · 피드 + 내일 피드 미리 제작(이미 만들었으면 건너뜀) → 텔레그램 승인 요청
 # 녹화 전용 사본(.stock-recorder)에서만. produce 때만 origin/master 로 맞춘다 (10분마다 맞추면 도는 중인 제작 파일을 바꿀 수 있음).
-# 파일: marketing/out (git 제외 — 맞춰도 지워지지 않음). 기록: marketing/out/promo-log.txt
+# 파일: marketing/out (git 제외 — 맞춰도 지워지지 않음). 기록: marketing/out/promo-produce-log.txt · promo-publish-log.txt (제작 · 게시가 동시에 돌면 한 파일을 서로 잠가 제작이 기록 없이 실패했다 — 2026-12-08 · 10)
 param([ValidateSet("publish", "produce")][string]$Cmd = "publish")
 $ErrorActionPreference = "Stop"
 $root = (Resolve-Path "$PSScriptRoot\..\..").Path
 $mk = Join-Path $root "marketing"
-$log = Join-Path $mk "out\promo-log.txt"
+$log = Join-Path $mk "out\promo-$Cmd-log.txt"
 New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
 function Log([string]$m) { Add-Content -Encoding UTF8 -Path $log -Value "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') [$Cmd] $m" }
 
