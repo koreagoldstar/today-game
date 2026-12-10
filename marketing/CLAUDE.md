@@ -19,13 +19,13 @@
 - PHASE 11 통합 시험 · Blob 정리 · 문서 완료, 시험용 push 트리거 제거, PR 생성 (`docs/REPORT_PHASE_11.md`, 시험 91/91). **master 병합 · Vercel 배포는 관리자.**
 - 설치: `cd marketing && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci` (Pretendard · Claude SDK · playwright 1.65 — 크롬은 시스템 것을 씀).
 
-## 2026-12-07 바뀐 실행 방식 (먼저 읽기)
+## 2026-12-10 실행 방식 (먼저 읽기)
 
-- Vercel Blob 이 1GB 초과(녹화 재고 911MB)로 **2026-12-26 까지 정지**. 관리자 결정: **영상 · 이미지는 이 PC 에 두고 이 PC 에서 인스타로 올린다.**
-- 제작 · 게시는 GitHub Actions 가 아니라 이 PC 작업 스케줄러: `TodayGame-Promo-Publish`(10분마다) · `TodayGame-Promo-Produce`(08:07 · 로그온) → `pc/promo-run.ps1` (녹화 전용 사본 `D:\프로젝트\todaygame-stock`, `MKT_MEDIA=local` · `MKT_RENDER=gpu`). 등록: `pc/install-promo-task.ps1`. 기록 `out/promo-produce-log.txt` · `out/promo-publish-log.txt`. Actions 워크플로 mkt-produce · mkt-publish 는 꺼 둠(gh workflow disable).
-- 인스타: 공개 주소가 없으면 resumable 업로드(graph.facebook.com 통합 로그인만). 인스타는 이미지 파일 직접 올리기를 안 받아 **이미지는 5초 영상**으로 바꿔 올린다(피드 그림 → 릴스, 캐러셀 → 영상 항목, 스토리 그림 → 영상 스토리).
-- 제작은 `produce --ahead`: 그날 것 + **내일 피드 미리**(날짜에 묶인 유형 · 스토리는 그날). 미리 만든 것(plan.forDay)은 승인해도 그날 게시 시각에 나간다. publish 가 하루 한 번 이 PC 파일 정리(cleanupLocal: 녹화 원본 3일 · 결과물 35일).
-- 게시 시각에 PC 가 꺼져 있으면 켜진 뒤 첫 실행 때 게시. 녹화 재고(record-stock) 작업은 지움 — 제작 때 바로 녹화.
+- 미디어 저장소는 **GitHub 릴리스 `mkt-media`** (`media/github.js`, `MKT_MEDIA=github` 기본). Vercel Blob 은 1GB 초과로 12-26 까지 정지됐고 더는 쓰지 않음. 인스타가 릴리스 주소에서 사진 · 영상을 가져가는 것 확인(게시 없는 컨테이너 FINISHED).
+- 제작 · 게시는 다시 **GitHub Actions** (mkt-produce · mkt-publish, QStash 가 깨움, `permissions: contents: write`). **PC 를 켜지 않아도 게시됨.** PC 는 GPU 게임 녹화 재고만 (`TodayGame-Promo-Clips` → `pc/stock-run.ps1` → record-stock, 토큰은 `gh auth token`).
+- **다 쓴 파일은 바로 지움** (관리자 2026-12-10): 게시가 끝나면 publisher 가 `removeContentMedia`, Actions 가 녹화 재고를 내려받으면 그 자리에서 지움. 하루 한 번 정리: 끝난 콘텐츠 1일 · 쓴 녹화본 1일 · 녹화 25일 · 녹화 재고 한도 450MB · 게임당 1개.
+- 12-07~10 에는 이 PC 에서 제작 · 게시했다 (`MKT_MEDIA=local`, `pc/promo-run.ps1` · `install-promo-task.ps1` — 지금은 작업 등록 안 함). local 모드에서는 인스타에 파일을 직접(resumable) 올리고 이미지는 5초 영상으로 바꿨다.
+- 제작은 `produce --ahead` 를 쓰면 내일 피드 미리 (plan.forDay — 승인해도 그날 게시 시각). Actions 워크플로는 아직 --ahead 없이 매일 제작.
 
 ## 꼭 지킬 것 (지시서 요약)
 
