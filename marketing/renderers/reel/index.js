@@ -36,7 +36,7 @@ function readClip(file) {
 }
 
 /** PC 가 올린 3D 녹화본 하나를 꺼내(사용함 표시) 내려받는다 — 게임 지문이 지금 사이트와 같은 것만 */
-async function stockClip(store, gameId, contentId, out) {
+async function stockClip(store, gameId, contentId, out, media) {
   const { takeClip, gameHash } = require("../../core/clips");
   const c = await takeClip(store, gameId, gameHash(ROOT, gameId), contentId);
   if (!c) throw new Error(`${gameId}: 3D 녹화본 재고가 없습니다 (PC 를 켜면 채워집니다).`);
@@ -45,6 +45,13 @@ async function stockClip(store, gameId, contentId, out) {
   const res = await fetch(c.url);
   if (!res.ok) throw new Error(`${gameId}: 녹화본을 내려받지 못함 (HTTP ${res.status})`);
   fs.writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+  // 내려받았으면 저장소의 녹화본은 바로 지운다 (다시 쓰지 않음 — 저장소 용량)
+  if (media && media.remove) {
+    try {
+      await media.remove(c.url);
+      await store.batch([["DEL", `clip:${c.id}`], ["ZREM", `clips:${gameId}`, c.id]]);
+    } catch (_) {} // 못 지우면 하루 한 번 정리가 지움
+  }
   return { file, meta: { ...c, ok: true } };
 }
 
@@ -65,7 +72,7 @@ module.exports = {
     // 1) 원본 클립: 지정한 파일 → (GitHub Actions 의 3D 게임) PC 가 올린 재고 → 지금 녹화
     let clip;
     if (doc.plan.clipFile) clip = readClip(doc.plan.clipFile);
-    else if (process.env.MKT_RUNNER === "actions" && profile.runner === "pc") clip = await stockClip(store, profile.id, doc.id, out);
+    else if (process.env.MKT_RUNNER === "actions" && profile.runner === "pc") clip = await stockClip(store, profile.id, doc.id, out, ctx.registry && ctx.registry.has("media", "default") ? ctx.registry.get("media", "default") : null);
     else {
       const meta = await recordGame(profile, { outDir: path.join(out, "clips"), render: ctx.render || process.env.MKT_RENDER, log }); // 이 PC 예약 실행은 MKT_RENDER=gpu
       if (!meta.ok) throw new Error(`녹화 실패 (${meta.stage}): ${meta.reason}`);

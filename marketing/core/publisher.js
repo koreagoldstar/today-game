@@ -131,6 +131,9 @@ async function publishContent(ctx, id, now) {
     // 게시한 게임은 영구 기록 — planner 는 최근 콘텐츠 200개만 보므로
     if (postedGameId(after)) await store.run("SADD", "posted:games", postedGameId(after));
     await notify(ctx, "published", after);
+    // 다 올렸으면 공개 파일은 바로 지운다 (저장소 용량) — 실패해도 하루 한 번 정리가 다시 지움
+    const r = await require("./cleanup").removeContentMedia(ctx, after, now).catch((e) => ({ errors: 1, error: e.message }));
+    if (r.errors && ctx.logger) await ctx.logger.warn(`${id} 게시 뒤 파일 지우기 실패 (하루 한 번 정리에서 다시): ${r.error || r.errors}`);
   }
   return after;
 }

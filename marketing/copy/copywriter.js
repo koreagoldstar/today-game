@@ -20,7 +20,8 @@ function factProblems(text, facts) {
   const out = [];
   for (const n of String(text).match(/\d+(?:[.,]\d+)?/g) || []) if (!src.includes(n)) out.push(`원본에 없는 숫자 "${n}"`);
   const claim = String(text).match(CLAIMS);
-  if (claim && !CLAIMS.test(src)) out.push(`확인 안 된 주장 "${claim[0]}"`);
+  // 같은 주장이 원본에 있을 때만 (원본에 "순위" 가 있다고 "1위" 를 허락하지 않음)
+  if (claim && !src.replace(/\s+/g, "").includes(claim[0].replace(/\s+/g, ""))) out.push(`확인 안 된 주장 "${claim[0]}"`);
   return out;
 }
 

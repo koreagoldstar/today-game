@@ -2,9 +2,9 @@
 "use strict";
 /*
  * 이 PC(GPU)에서 3D 게임 녹화본을 만들어 재고로 올린다 (ARCHITECTURE §11, 결정 1 ④)
- *   node marketing/pc/record-stock.js            게임마다 쓸 수 있는 재고가 2개 미만이면 녹화 → 압축 → Blob → 재고 등록
+ *   node marketing/pc/record-stock.js            게임마다 쓸 수 있는 재고가 없으면 녹화 → 압축 → GitHub 릴리스(media/github.js) → 재고 등록
  *   node marketing/pc/record-stock.js --dry      녹화 · 압축만 (올리지 않음)
- * 필요: marketing/.env.local 의 UPSTASH_REDIS_REST_URL · UPSTASH_REDIS_REST_TOKEN · BLOB_READ_WRITE_TOKEN
+ * 필요: marketing/.env.local 의 UPSTASH_REDIS_REST_URL · UPSTASH_REDIS_REST_TOKEN (+ gh 로그인)
  * 녹화는 이 저장소 사본의 로컬 서버에서 (운영 사이트 아님) · /api 막음 · 봇 치트 옵션 끔 — record.js 그대로
  */
 const fs = require("fs");
@@ -23,7 +23,8 @@ const dry = process.argv.includes("--dry");
 
 (async () => {
   const store = dry ? null : require("../core/store").createStore();
-  const media = dry ? null : require("../media/blob").createBlobMedia();
+  const media = dry ? null : require("../media").createMedia({ ...process.env, MKT_MEDIA: process.env.MKT_MEDIA === "local" ? "github" : process.env.MKT_MEDIA });
+  if (!dry && !media) throw new Error("녹화본을 올릴 저장소가 없습니다 (gh 로그인 또는 GITHUB_TOKEN).");
   const out = path.join(ROOT, "marketing", "out", "clips");
   // 이미 인스타에 올린 게임 · 홍보 제외 게임은 다시 쓰지 않으니 녹화하지 않는다 (GPU 시간 · Blob 용량 아끼기)
   const skip = new Set();

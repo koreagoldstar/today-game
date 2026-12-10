@@ -36,7 +36,7 @@ test("틀 문구: 채널별 형식 · 인스타 규칙 통과 · 최근 첫 문�
 
 test("사실 검사: 원본에 없는 숫자 · 순위 주장 잡아냄", () => {
   assert.deepEqual(factProblems("번쩍 반응 해 보세요", facts), []);
-  assert.ok(factProblems("벌써 10만 명이 플레이!", facts).length >= 1);
+  assert.ok(factProblems("벌써 98765명이 플레이!", facts).length >= 1);
   assert.ok(factProblems("인기 1위 게임", facts).some((x) => /주장|숫자/.test(x)));
 });
 
@@ -80,7 +80,7 @@ test("AI 문구: 규칙에 맞으면 쓰고, 같은 입력은 저장된 결과�
 });
 
 test("AI 문구가 숫자를 지어내거나 · 거절하거나 · 오류면 틀 문구로", async () => {
-  const invented = { instagram: { ...goodAi.instagram, caption: "벌써 10만 명이 즐긴 게임!\n프로필 링크에서 플레이!" } };
+  const invented = { instagram: { ...goodAi.instagram, caption: "벌써 98765명이 즐긴 게임!\n프로필 링크에서 플레이!" } };
   for (const r of [reply(invented), reply({}, "refusal"), new Error("network down"), { stop_reason: "end_turn", content: [{ type: "text", text: "{not json" }] }]) {
     const cw = createCopywriter({ client: stubClient([r]), env: {} });
     const out = await cw.write({ source, render, channels: ["instagram"], recent: [] });

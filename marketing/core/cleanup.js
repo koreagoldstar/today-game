@@ -13,6 +13,28 @@ const { listProfiles } = require("../renderers/reel/record");
 const DAY = 86400000;
 const DONE = ["PUBLISHED", "REJECTED", "FAILED", "CANCELLED", "EXPIRED"];
 
+/**
+ * 콘텐츠 하나의 공개 파일을 지운다 (게시가 끝나면 publisher 가 바로 부름 — 2026-12-10 관리자 "이미 사용한 파일은 바로바로 삭제").
+ * 플랫폼은 게시할 때 이미 파일을 가져갔으므로 지워도 게시물은 그대로. 기록은 남기고 render.mediaRemovedAt 만 표시.
+ */
+async function removeContentMedia(ctx, doc, now = Date.now()) {
+  const { store, registry } = ctx;
+  const out = { files: 0, errors: 0 };
+  if (!registry.has("media", "default") || typeof registry.get("media", "default").remove !== "function" || !doc.render || doc.render.mediaRemovedAt) return out;
+  const media = registry.get("media", "default");
+  for (const f of doc.render.files || []) {
+    if (!f.url) continue;
+    try {
+      await media.remove(f.url);
+      out.files++;
+    } catch (_) {
+      out.errors++;
+    }
+  }
+  if (!out.errors) await store.updateContent(doc.id, (x) => void (x.render.mediaRemovedAt = new Date(now).toISOString()));
+  return out;
+}
+
 async function cleanupMedia(ctx, now = Date.now(), { contentDays = 30, clipUsedDays = 3, clipMaxDays = 25 } = {}) {
   const { store, registry } = ctx;
   if (!registry.has("media", "default") || typeof registry.get("media", "default").remove !== "function") return { skipped: "미디어 저장소 없음" };
@@ -20,21 +42,10 @@ async function cleanupMedia(ctx, now = Date.now(), { contentDays = 30, clipUsedD
   const out = { contents: 0, files: 0, clips: 0, errors: 0 };
   for (const d of await store.listContents(500)) {
     if (!DONE.includes(d.status) || !d.render || d.render.mediaRemovedAt || now - Date.parse(d.updatedAt) < contentDays * DAY) continue;
-    let ok = true;
-    for (const f of d.render.files || []) {
-      if (!f.url) continue;
-      try {
-        await media.remove(f.url);
-        out.files++;
-      } catch (_) {
-        ok = false;
-        out.errors++;
-      }
-    }
-    if (ok) {
-      await store.updateContent(d.id, (x) => void (x.render.mediaRemovedAt = new Date(now).toISOString()));
-      out.contents++;
-    }
+    const r = await removeContentMedia(ctx, d, now);
+    out.files += r.files;
+    out.errors += r.errors;
+    if (!r.errors) out.contents++;
   }
   for (const game of listProfiles()) {
     for (const c of await listClips(store, game)) {
@@ -89,4 +100,4 @@ function cleanupLocal(outDir, now = Date.now(), { clipDays = 3, contentDays = 35
   return res;
 }
 
-module.exports = { cleanupMedia, cleanupLocal };
+module.exports = { cleanupMedia, cleanupLocal, removeContentMedia };

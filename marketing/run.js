@@ -47,9 +47,9 @@ async function setup() {
   for (const s of ["game", "new-game", "quiz", "ranking", "fortune", "challenge", "recycle", "spotlight"]) registry.register("source", s, require(`./sources/${s}`));
   registry.register("renderer", "image", require("./renderers/image"));
   registry.register("copywriter", "default", createCopywriter({ store, profileTags: (id) => (require("./renderers/reel/record").loadProfile(id).hashtags || []) }));
-  // MKT_MEDIA=local: 파일을 이 PC 에만 두고 인스타에 직접 올린다 (2026-12-07 Blob 1GB 초과 정지 뒤 관리자 결정 — 이 PC 작업 스케줄러에서 실행)
-  const blob = process.env.BLOB_READ_WRITE_TOKEN && process.env.MKT_MEDIA !== "local";
-  if (blob) registry.register("media", "default", require("./media/blob").createBlobMedia());
+  // 공개 주소 저장소: 기본 GitHub 릴리스 (2026-12-10). MKT_MEDIA=local 이면 이 PC 파일을 인스타에 직접 올림
+  const media = require("./media").createMedia();
+  if (media) registry.register("media", "default", media);
   const approval = createApproval({ store, settings, registry });
   let telegram = null;
   if (process.env.TG_BOT_TOKEN && process.env.TG_ADMIN_CHAT_ID) {
@@ -57,7 +57,7 @@ async function setup() {
     registry.register("notifier", "default", telegram.notifier);
   } else registry.register("notifier", "default", consoleNotifier);
   const ctx = { store, registry, settings, logger };
-  console.log(`채널 ${Object.entries(modes).map(([k, v]) => `${k}:${v}`).join(" ")} · 텔레그램 ${telegram ? "연결" : "미연결"} · 미디어 ${blob ? "Blob" : "이 PC"} · 문구 ${process.env.LLM_API_KEY ? "AI" : "틀"}`);
+  console.log(`채널 ${Object.entries(modes).map(([k, v]) => `${k}:${v}`).join(" ")} · 텔레그램 ${telegram ? "연결" : "미연결"} · 미디어 ${media ? require("./media").mediaMode() : "이 PC"} · 문구 ${process.env.LLM_API_KEY ? "AI" : "틀"}`);
   return { ctx, store, settings, registry, telegram, approval };
 }
 
@@ -172,7 +172,7 @@ async function runPublish() {
     if ((await store.getJson("channel:threads")) !== null) console.log(`Threads 토큰: ${JSON.stringify(await require("./channels/threads").refreshThreads(store, { notify }))}`);
     console.log(`팔로워: ${JSON.stringify(await insights.recordFollowers(ctx))}`);
     console.log(`계정 지표(그제 · 어제): ${JSON.stringify(await insights.recordAccount(ctx))}`);
-    console.log(`오래된 미디어 정리: ${JSON.stringify(await require("./core/cleanup").cleanupMedia(ctx).catch((e) => ({ error: e.message })))}`);
+    console.log(`오래된 미디어 정리: ${JSON.stringify(await require("./core/cleanup").cleanupMedia(ctx, Date.now(), { contentDays: 1, clipUsedDays: 1 }).catch((e) => ({ error: e.message })))}`);
     if (process.env.MKT_MEDIA === "local") {
       try {
         console.log(`이 PC 오래된 파일 정리: ${JSON.stringify(require("./core/cleanup").cleanupLocal(path.join(__dirname, "out")))}`);
