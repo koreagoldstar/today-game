@@ -120,6 +120,7 @@ module.exports = async function handler(req, res) {
     "the-case-file",
     "number-war",
     "traffic-hell",
+    "angry-dino",
   ]);
 
   /** 콜드스타트/폴백 순서 */

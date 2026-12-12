@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#bfe8ff" />
+    <title>화난 공룡 달래주기 — 아기 공룡 마음 달래기 | 오늘의 게임</title>
+    <meta name="description" content="어린이를 위한 마음 놀이 게임입니다. 아기 공룡 용용이가 여러 이유로 화가 났어요. 큰 그림 단추로 알맞은 말과 행동을 골라 용용이 기분을 풀어 주고, 상황마다 스티커를 모아요. 모든 대사는 소리로 읽어 줘요." />
+    <meta property="og:description" content="화난 아기 공룡 용용이의 마음을 말과 행동으로 달래 주고 스티커 10개를 모아요." />
+    <link rel="canonical" href="https://www.todaygame.co.kr/games/angry-dino/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="오늘의 게임" />
+    <meta property="og:title" content="화난 공룡 달래주기 | 오늘의 게임" />
+    <meta property="og:url" content="https://www.todaygame.co.kr/games/angry-dino/" />
+    <meta property="og:image" content="https://www.todaygame.co.kr/assets/thumbs/angry-dino.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/assets/pwa-icon-192.png" sizes="192x192" type="image/png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="style.css?v=2" />
+    <link rel="stylesheet" href="/css/game-seo.css?v=4" />
+    <link rel="stylesheet" href="/css/game-chrome.css?v=6" />
+      <!-- seo:ld:start -->
+    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"VideoGame","name":"화난 공룡 달래주기","url":"https://www.todaygame.co.kr/games/angry-dino/","description":"어린이를 위한 마음 놀이 게임입니다. 아기 공룡 용용이가 친구들이 말을 안 믿어 줘서, 동생이 고기를 먹어서, 비가 와서 놀이터에 못 가서처럼 매번 다른 이유로 화가 나 있어요.","image":"https://www.todaygame.co.kr/assets/thumbs/angry-dino.png","inLanguage":"ko-KR","gamePlatform":"웹 브라우저","applicationCategory":"Game","isAccessibleForFree":true,"publisher":{"@type":"Organization","@id":"https://www.todaygame.co.kr/#org","name":"오늘의 게임","url":"https://www.todaygame.co.kr/"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"오늘의 게임","item":"https://www.todaygame.co.kr/"},{"@type":"ListItem","position":2,"name":"화난 공룡 달래주기","item":"https://www.todaygame.co.kr/games/angry-dino/"}]}]}</script>
+    <!-- seo:ld:end -->
+  </head>
+  <body>
+    <div class="app">
+      <!-- 시작 -->
+      <section class="screen" id="title">
+        <header class="top" data-mute-slot></header>
+        <div class="title-art" id="title-dino"></div>
+        <h1 class="logo"><span>화난 공룡</span><b>달래주기</b></h1>
+        <p class="sub">용용이가 화가 났어요! 마음을 풀어 줄래요?</p>
+        <button type="button" class="big-btn go" id="start-btn">▶ 시작</button>
+        <button type="button" class="big-btn book" id="book-btn">📒 스티커북 <small id="book-count">0/10</small></button>
+      </section>
+
+      <!-- 달래기 -->
+      <section class="screen" id="play" hidden data-today-home>
+        <header class="top">
+          <button type="button" class="round-btn back" id="play-back" data-back aria-label="처음으로">⬅</button>
+          <span class="stk-chip" id="play-stk">📒 0/10</span>
+        </header>
+        <div class="hearts" id="hearts" role="img" aria-label="용용이 기분"></div>
+        <div class="bubble" id="bubble">
+          <p id="line" aria-live="polite"></p>
+          <button type="button" class="speak-btn" id="say-btn" aria-label="다시 듣기">🔊</button>
+        </div>
+        <div class="stage" id="stage">
+          <div class="scene-wrap" id="scene"></div>
+          <div class="dino-wrap" id="dino"></div>
+          <div class="fx" id="fx" aria-hidden="true"></div>
+        </div>
+        <div class="choices" id="choices"></div>
+      </section>
+
+      <!-- 스티커북 -->
+      <section class="screen" id="book" hidden data-today-home>
+        <header class="top">
+          <button type="button" class="round-btn back" id="book-back" data-back aria-label="처음으로">⬅</button>
+          <h2 class="book-h">📒 용용이 스티커북</h2>
+          <span class="stk-chip" id="book-stk">0/10</span>
+        </header>
+        <p class="book-tip">모은 스티커를 누르면 그 이야기를 다시 할 수 있어요</p>
+        <div class="stickers" id="stickers"></div>
+      </section>
+    </div>
+
+    <!-- 엔딩 · 파티 -->
+    <div class="modal" id="end" hidden role="dialog" aria-modal="true" aria-labelledby="end-h">
+      <div class="end-card">
+        <div class="confetti" id="confetti" aria-hidden="true"></div>
+        <h2 id="end-h" class="end-h">용용이가 웃었어요!</h2>
+        <div class="end-dino" id="end-dino"></div>
+        <div class="lesson"><p id="lesson"></p><button type="button" class="speak-btn" id="lesson-speak" aria-label="다시 듣기">🔊</button></div>
+        <div class="got"><span class="got-stk" id="got-stk"></span><span id="got-text">스티커를 받았어요!</span></div>
+        <div class="end-btns">
+          <button type="button" class="big-btn go" id="next-btn">다음 이야기 ▶</button>
+          <button type="button" class="big-btn home2" id="home-btn">처음으로</button>
+        </div>
+      </div>
+    </div>
+    <div class="modal party" id="party" hidden role="dialog" aria-modal="true" aria-labelledby="party-h">
+      <div class="end-card party-card">
+        <div class="balloons" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+        <h2 id="party-h" class="end-h">스티커 10개 다 모았어요!</h2>
+        <div class="party-dinos" id="party-dinos"></div>
+        <p class="party-line" id="party-line">고마워! 덕분에 친구들이랑 파티를 해!</p>
+        <button type="button" class="big-btn go" id="party-btn">계속 놀기 ▶</button>
+      </div>
+    </div>
+
+    <script src="/js/today-audio.js?v=2"></script>
+    <script src="/js/game-chrome.js?v=7"></script>
+    <script src="situations.js?v=1"></script>
+    <script src="voice/manifest.js?v=1"></script>
+    <script src="art.js?v=2"></script>
+    <script src="game.js?v=3"></script>
+      <!-- seo:game:start -->
+<section class="seo-about" aria-label="화난 공룡 달래주기 소개">
+  <h2>화난 공룡 달래주기 소개</h2>
+  <p>어린이를 위한 마음 놀이 게임입니다. 아기 공룡 용용이가 친구들이 말을 안 믿어 줘서, 동생이 고기를 먹어서, 비가 와서 놀이터에 못 가서처럼 매번 다른 이유로 화가 나 있어요. 아이는 큰 그림 단추 네 개 중에서 상황에 맞는 말과 행동을 골라 용용이 기분을 풀어 줘요. 알맞은 말을 고를수록 하트가 빨리 차고, 엉뚱한 걸 골라도 용용이가 웃기게 대답할 뿐 실패는 없어요. 기분이 다 풀리면 용용이가 춤을 추며 한 줄 교훈을 말하고 스티커를 줘요.</p>
+  <h3>플레이 방법</h3>
+  <p>시작을 누르면 용용이가 화난 이유를 말해요. 모든 대사는 소리로 읽어 주고, 🔊 단추로 다시 들을 수 있어 글을 못 읽어도 할 수 있어요. 아래 네 개 중 하나를 누르면 용용이가 대답하고 표정이 화남에서 시무룩, 살짝 웃음, 활짝 웃음으로 바뀌어요. 하트 다섯 개가 다 차면 성공이에요. 같은 걸 연달아 고르면 용용이가 다른 걸 해 달라고 해요. 상황 10개의 스티커를 모두 모으면 용용이가 친구들과 파티를 해요. 모은 스티커는 스티커북에서 다시 볼 수 있고, 누르면 그 이야기를 다시 할 수 있어요.</p>
+  <h3>자주 묻는 질문</h3>
+  <dl>
+    <dt>몇 살에게 맞나요?</dt>
+    <dd>글을 아직 잘 못 읽는 6~8살 아이에게 맞춰 만들었어요. 모든 대사를 소리로 읽어 주고, 선택지는 그림과 짧은 말로 된 큰 단추예요.</dd>
+    <dt>틀리면 어떻게 되나요?</dt>
+    <dd>실패나 게임 오버가 없어요. 엉뚱한 것을 고르면 용용이가 웃기게 반응하고 기분이 조금만 올라가요.</dd>
+    <dt>개인정보를 모으나요?</dt>
+    <dd>아니요. 모은 스티커는 이 기기에만 저장되고, 이름이나 사진을 받지 않아요.</dd>
+  </dl>
+</section>
+<!-- seo:game:end -->
+      <script src="/js/game-seo.js?v=2"></script>
+  </body>
+</html>

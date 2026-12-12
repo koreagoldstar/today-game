@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://www.todaygame.co.kr/</loc><lastmod>2026-12-06</lastmod><priority>1.0</priority></url>
+  <url><loc>https://www.todaygame.co.kr/</loc><lastmod>2026-12-08</lastmod><priority>1.0</priority></url>
   <url><loc>https://www.todaygame.co.kr/rankings/</loc><lastmod>2026-11-28</lastmod><priority>0.8</priority></url>
   <url><loc>https://www.todaygame.co.kr/fame/</loc><lastmod>2026-11-28</lastmod><priority>0.6</priority></url>
   <url><loc>https://www.todaygame.co.kr/board/</loc><lastmod>2026-11-28</lastmod><priority>0.4</priority></url>
 
+  <url><loc>https://www.todaygame.co.kr/games/angry-dino/</loc><priority>0.7</priority></url>
   <url><loc>https://www.todaygame.co.kr/games/traffic-hell/</loc><lastmod>2026-12-06</lastmod><priority>0.7</priority></url>
   <url><loc>https://www.todaygame.co.kr/games/number-war/</loc><lastmod>2026-12-06</lastmod><priority>0.7</priority></url>
   <url><loc>https://www.todaygame.co.kr/games/the-case-file/</loc><lastmod>2026-12-06</lastmod><priority>0.7</priority></url>
@@ -86,8 +87,8 @@
   <url><loc>https://www.todaygame.co.kr/games/dual-pad/</loc><lastmod>2026-12-06</lastmod><priority>0.7</priority></url>
   <url><loc>https://www.todaygame.co.kr/games/slide-beat/</loc><lastmod>2026-12-06</lastmod><priority>0.7</priority></url>
   <url><loc>https://www.todaygame.co.kr/games/beat-tap/</loc><lastmod>2026-12-06</lastmod><priority>0.7</priority></url>
-  <url><loc>https://www.todaygame.co.kr/games/rhythm-easy/</loc><lastmod>2026-12-06</lastmod><priority>0.5</priority></url>
-  <url><loc>https://www.todaygame.co.kr/games/rhythm/</loc><lastmod>2026-12-06</lastmod><priority>0.7</priority></url>
+  <url><loc>https://www.todaygame.co.kr/games/rhythm-easy/</loc><lastmod>2026-12-08</lastmod><priority>0.5</priority></url>
+  <url><loc>https://www.todaygame.co.kr/games/rhythm/</loc><lastmod>2026-12-08</lastmod><priority>0.7</priority></url>
   <url><loc>https://www.todaygame.co.kr/games/minigolf/</loc><lastmod>2026-12-06</lastmod><priority>0.7</priority></url>
   <url><loc>https://www.todaygame.co.kr/games/racing/</loc><lastmod>2026-12-06</lastmod><priority>0.7</priority></url>
   <url><loc>https://www.todaygame.co.kr/games/drift-chick/</loc><lastmod>2026-12-06</lastmod><priority>0.7</priority></url>

@@ -30,6 +30,15 @@
   /** @type {GameEntry[]} — 새 게임은 배열 맨 앞에 추가하고 added(출시일)를 적음 → 30일 동안 칸 맨 위 */
   const GAMES = [
     {
+      id: "angry-dino",
+      title: "화난 공룡 달래주기",
+      tag: "어린이 마음 놀이 · 스티커 10개",
+      href: "/games/angry-dino/",
+      thumb: "/assets/thumbs/sm/angry-dino.webp?v=1",
+      category: "arcade",
+      added: "2026-12-12",
+    },
+    {
       id: "traffic-hell",
       title: "교통지옥",
       tag: "교통 전략 시뮬레이션 · 난이도 ★★★★",
