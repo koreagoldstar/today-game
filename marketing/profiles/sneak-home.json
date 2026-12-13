@@ -1,0 +1,16 @@
+{
+  "id": "sneak-home",
+  "note": "2026-12-13 SVG 웹툰풍. 상태는 window.__SH_G 를 읽기만, 입력은 진짜 Space 누르기 · 떼기 (꾹 = 살금살금, 떼면 위장). 봇은 scripts/sim-sneak-home.js 와 같은 사람 흉내 규칙",
+  "path": "/games/sneak-home/",
+  "needsGpu": true,
+  "runner": "pc",
+  "viewport": { "width": 405, "height": 720 },
+  "dpr": 2,
+  "mobile": true,
+  "rawSec": 60,
+  "minFps": 20,
+  "ready": "window.__SH_G && window.__SH_G.screen === 'title'",
+  "player": "sneak-home",
+  "hooks": ["부장님 고개 돌리면… 얼음!", "6시 정각, 작전 개시", "들키면 야근 확정"],
+  "hashtags": ["#칼퇴", "#퇴근각"]
+}
