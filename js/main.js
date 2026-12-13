@@ -30,6 +30,15 @@
   /** @type {GameEntry[]} — 새 게임은 배열 맨 앞에 추가하고 added(출시일)를 적음 → 30일 동안 칸 맨 위 */
   const GAMES = [
     {
+      id: "sneak-home",
+      title: "부장님 몰래 퇴근하기",
+      tag: "꾹 누르면 살금살금 · 떼면 위장 · 12단계",
+      href: "/games/sneak-home/",
+      thumb: "/assets/thumbs/sm/sneak-home.webp?v=2",
+      category: "adult",
+      added: "2026-12-13",
+    },
+    {
       id: "angry-dino",
       title: "화난 공룡 달래주기",
       tag: "어린이 마음 놀이 · 스티커 10개",

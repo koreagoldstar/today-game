@@ -121,6 +121,7 @@ module.exports = async function handler(req, res) {
     "number-war",
     "traffic-hell",
     "angry-dino",
+    "sneak-home",
   ]);
 
   /** 콜드스타트/폴백 순서 */

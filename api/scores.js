@@ -63,6 +63,9 @@ module.exports = async function handler(req, res) {
     "number-war-daily",
     "traffic-hell",
     "traffic-hell-daily",
+    // 부장님 몰래 퇴근하기: 단계×10000 + 빠른 시간 (일반 · 오늘의 퇴근 첫 도전만)
+    "sneak-home",
+    "sneak-home-daily",
     "the-case-file-week",
     "reaction",
     "order-memo",
