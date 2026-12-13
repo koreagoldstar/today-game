@@ -7,7 +7,7 @@
   "viewport": { "width": 405, "height": 720 },
   "dpr": 2,
   "mobile": true,
-  "rawSec": 70,
+  "rawSec": 60,
   "minFps": 20,
   "ready": "window.__SH_G && window.__SH_G.screen === 'title'",
   "player": "sneak-home",
