@@ -85,7 +85,12 @@ async function produceSlot(ctx, slot) {
   tries: for (let n = 0; n < QC_TRIES; n++) {
     const { plans, ranked } = await planSlot(ctx, slot, type ? { types: [type] } : {});
     if (ranked.length) console.log(`게임 순위: ${ranked.map((g) => `${g.id}(${g.eligible ? g.score : "제외"})`).join(" ")}`);
-    if (game && slot === "feed") plans.unshift({ slot: "feed", kind: "reel", sourceType: "game", sourceId: game, renderer: "reel", channels: settings.channels, reason: `관리자 지정: ${game}` });
+    if (game && slot === "feed") {
+      // 관리자 지정 게임: --clip 이미 녹화한 원본 · --copy 관리자가 쓴 문구 JSON ({ instagram: { caption, hashtags } })
+      const clip = opt("--clip");
+      const copyFile = opt("--copy");
+      plans.unshift({ slot: "feed", kind: "reel", sourceType: "game", sourceId: game, renderer: "reel", channels: settings.channels, reason: `관리자 지정: ${game}`, ...(clip ? { clipFile: path.resolve(clip) } : {}), ...(copyFile ? { copyOverride: JSON.parse(fs.readFileSync(copyFile, "utf8")) } : {}) });
+    }
     for (const p of plans) {
       const doc = await produce(ctx, p);
       if (doc.status === "CANCELLED" && doc.skipped) {
