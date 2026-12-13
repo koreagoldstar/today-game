@@ -564,3 +564,9 @@ a {
   letter-spacing: 0.04em;
   vertical-align: 1px;
 }
+
+/* 휴대폰: 곡 버튼 위에서 밀어도 목록 · 시작 화면이 스크롤되게 (전체 * { touch-action: none } 을 덮음) */
+#title *,
+.song-list * {
+  touch-action: pan-y;
+}
