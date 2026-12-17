@@ -140,3 +140,11 @@ test("녹화본이 없어 만들기 실패한 게임은 12시간만 빼고, 그 
   assert.deepEqual(by.reaction.reasons, ["최근 12시간 안 만들기 실패"]);
   assert.ok(by["claw-master"].eligible);
 });
+
+test("검수 불합격 뒤 다시 만들다 녹화본이 없어 끝난 것도 7일 동안 빼기", async () => {
+  const d = { ...made("reaction", 1, "FAILED"), failure: { stage: "RENDERING", reason: "3D 녹화본 재고가 없습니다" }, history: [{ from: "QC", to: "RENDERING", note: "검수 불합격 → 다시 만들기: 움직인 장면 15%" }, { from: "RENDERING", to: "FAILED" }] };
+  const c = ctxWith([d]);
+  await c.seed();
+  const by = Object.fromEntries((await scoreGames(c, { now: NOW, runner: "pc" })).map((g) => [g.id, g]));
+  assert.deepEqual(by.reaction.reasons, ["최근 7일 안 검수 실패"]);
+});
