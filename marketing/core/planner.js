@@ -57,9 +57,11 @@ async function scoreGames(ctx, { now = Date.now(), runner = process.env.MKT_RUNN
   for (const d of games) if (USED.includes(d.status)) lastAt[d.source.sourceId] = Math.max(lastAt[d.source.sourceId] || 0, Date.parse(d.createdAt));
   const last = games.find((d) => !["FAILED", "CANCELLED"].includes(d.status));
   // 검수에서 떨어진 게임(예: 화면이 거의 안 움직이는 10초 맞추기)은 7일 동안 다시 고르지 않는다 — 안 그러면 매번 같은 게임을 골라 실패
-  const qcFailed = new Set(games.filter((d) => d.status === "FAILED" && d.failure && d.failure.stage === "QC" && now - Date.parse(d.createdAt) < 7 * DAY).map((d) => d.source.sourceId));
+  // 검수 불합격 → 자동 다시 만들기 → 녹화본이 없어 RENDERING 에서 끝난 것도 검수 실패로 친다 (기록에 "검수 불합격"이 남음)
+  const failedQc = (d) => d.failure && (d.failure.stage === "QC" || (d.history || []).some((h) => h.from === "QC" && /검수 불합격/.test(h.note || "")));
+  const qcFailed = new Set(games.filter((d) => d.status === "FAILED" && failedQc(d) && now - Date.parse(d.createdAt) < 7 * DAY).map((d) => d.source.sourceId));
   // 만들기(녹화본 · 녹화) 실패는 12시간만 — 그사이 PC 가 재고를 채우면 다시 고를 수 있게
-  const renderFailed = new Set(games.filter((d) => d.status === "FAILED" && d.failure && d.failure.stage === "RENDERING" && now - Date.parse(d.createdAt) < DAY / 2).map((d) => d.source.sourceId));
+  const renderFailed = new Set(games.filter((d) => d.status === "FAILED" && d.failure && d.failure.stage === "RENDERING" && !failedQc(d) && now - Date.parse(d.createdAt) < DAY / 2).map((d) => d.source.sourceId));
   const catalog = Object.fromEntries(readCatalog().map((g) => [g.id, g]));
   const out = [];
   const excluded = settings.excludeGames || [];
