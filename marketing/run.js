@@ -68,7 +68,8 @@ function output(key, value) {
 const brief = (d) => `${d.id} ${KO[d.status] || d.status}${d.failure ? ` [${d.failure.stage}] ${d.failure.reason}` : ""}`;
 
 // 게임 영상이 검수에서 떨어지면(화면이 거의 안 움직이는 게임 등) 그 게임은 planner 가 7일 빼므로 다시 계획해 다른 게임으로 — 최대 3번
-const qcFailedGame = (p, doc) => p.sourceType === "game" && doc.status === "FAILED" && doc.failure && doc.failure.stage === "QC";
+// 녹화본 재고가 없어 만들기 실패한 것(RENDERING)도 같은 실행 안에서 다른 게임으로 (2026-12-17: 10초 맞추기 · 알까기로 피드가 이틀 비었다)
+const qcFailedGame = (p, doc) => p.sourceType === "game" && doc.status === "FAILED" && doc.failure && ["QC", "RENDERING"].includes(doc.failure.stage);
 const QC_TRIES = 3;
 
 /** 한 자리(story · feed) 만들기: 후보를 앞에서부터, 자료가 모자라 취소되면(NO_DATA) 다음 후보 */

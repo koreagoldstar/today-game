@@ -58,6 +58,8 @@ async function scoreGames(ctx, { now = Date.now(), runner = process.env.MKT_RUNN
   const last = games.find((d) => !["FAILED", "CANCELLED"].includes(d.status));
   // 검수에서 떨어진 게임(예: 화면이 거의 안 움직이는 10초 맞추기)은 7일 동안 다시 고르지 않는다 — 안 그러면 매번 같은 게임을 골라 실패
   const qcFailed = new Set(games.filter((d) => d.status === "FAILED" && d.failure && d.failure.stage === "QC" && now - Date.parse(d.createdAt) < 7 * DAY).map((d) => d.source.sourceId));
+  // 만들기(녹화본 · 녹화) 실패는 12시간만 — 그사이 PC 가 재고를 채우면 다시 고를 수 있게
+  const renderFailed = new Set(games.filter((d) => d.status === "FAILED" && d.failure && d.failure.stage === "RENDERING" && now - Date.parse(d.createdAt) < DAY / 2).map((d) => d.source.sourceId));
   const catalog = Object.fromEntries(readCatalog().map((g) => [g.id, g]));
   const out = [];
   const excluded = settings.excludeGames || [];
@@ -68,6 +70,10 @@ async function scoreGames(ctx, { now = Date.now(), runner = process.env.MKT_RUNN
     }
     if (posted.has(id)) {
       out.push({ id, score: -1, eligible: false, reasons: ["이미 게시함"] });
+      continue;
+    }
+    if (renderFailed.has(id)) {
+      out.push({ id, score: -1, eligible: false, reasons: ["최근 12시간 안 만들기 실패"] });
       continue;
     }
     if (qcFailed.has(id)) {
