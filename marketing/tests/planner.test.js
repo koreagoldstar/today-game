@@ -131,3 +131,12 @@ test("검수에서 떨어진 게임은 7일 동안 다시 고르지 않음 (다�
   assert.ok(by["claw-master"].eligible && by["claw-master"].score > 0);
   assert.ok(by["sky-island"].score > 0);
 });
+
+test("녹화본이 없어 만들기 실패한 게임은 12시간만 빼고, 그 뒤엔 다시 고름", async () => {
+  const rf = (g, d) => ({ ...made(g, d, "FAILED"), failure: { stage: "RENDERING", reason: "3D 녹화본 재고가 없습니다" } });
+  const c = ctxWith([rf("reaction", 0.2), rf("claw-master", 0.6)]);
+  await c.seed();
+  const by = Object.fromEntries((await scoreGames(c, { now: NOW, runner: "pc" })).map((g) => [g.id, g]));
+  assert.deepEqual(by.reaction.reasons, ["최근 12시간 안 만들기 실패"]);
+  assert.ok(by["claw-master"].eligible);
+});
