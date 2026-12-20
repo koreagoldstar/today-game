@@ -60,6 +60,7 @@ function postStats(d, ch = "instagram") {
     type: (d.strategy && d.strategy.type) || null,
     title: (d.render && d.render.meta && d.render.meta.title) || d.id,
     durationSec: dur || null,
+    teaser: !!(d.render && d.render.meta && d.render.meta.teaser),
     m,
     r,
     sample: reach < MIN_REACH, // 표본 부족
@@ -116,6 +117,14 @@ function suggest(list, account) {
     if (a < 0.35) {
       out.push({ key: "hook-first-scene", text: `영상 첫 장면 · 편집 구조 개선 — 평균 시청이 길이의 ${pct(a)} (${wr.length}개). 가장 오래 본 것: ${best.title} ${best.r.avgWatchSec.toFixed(1)}초. 첫 2초에 가장 극적인 장면을 두는 실험.`, evidence: { avgWatchRatio: a, n: wr.length, best: best.id } });
     }
+  }
+
+  // 2-1. 도입부 실험: 결정적 장면 먼저(teaser) vs 처음부터 순서대로
+  const on = wr.filter((s) => s.teaser);
+  const off = wr.filter((s) => !s.teaser);
+  if (on.length >= 3 && off.length >= 3) {
+    const [a, b] = [avg(on.map((s) => s.r.avgWatchSec)), avg(off.map((s) => s.r.avgWatchSec))];
+    out.push({ key: "teaser-result", text: `도입부 실험 — 결정적 장면 먼저 평균 시청 ${a.toFixed(1)}초 (${on.length}개) vs 예전 방식 ${b.toFixed(1)}초 (${off.length}개). ${a > b ? "새 도입부가 더 오래 봄." : "효과가 안 보임 — 도입부를 다시 바꿔 볼 것."}`, evidence: { teaser: a, plain: b, n: [on.length, off.length] } });
   }
 
   // 3. 콘텐츠 유형별 반응 (공유 + 저장 비율) — 유형이 기록된 표본이 2개 이상인 유형이 둘 이상일 때만

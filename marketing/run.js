@@ -9,6 +9,7 @@
  *   node marketing/run.js status                             최근 콘텐츠 상태
  *   node marketing/run.js channels                           채널별 연결 상태 (mock · live)
  *   node marketing/run.js weekly [--monday YYYY-MM-DD]       주간 요약 (보통은 publish 가 월요일에 자동으로)
+ *   node marketing/run.js plan                              앞으로 7일 영상 계획 (주제 · 제목 · 도입부 · 검색어)
  *   node marketing/run.js analyze [--save]                   최근 30일 성과 분석 · 다음 실험 제안 (보기만, 설정은 안 바꿈)
  *   node marketing/run.js ig-connect | threads-connect       토큰 연결 (IG_NEW_TOKEN · THREADS_NEW_TOKEN 환경 변수로)
  * 필요한 환경 변수: UPSTASH_REDIS_REST_URL · UPSTASH_REDIS_REST_TOKEN (없으면 멈춤)
@@ -274,7 +275,16 @@ async function runChannels() {
   for (const name of ctx.registry.names("channel")) console.log(`${name}: ${JSON.stringify(await ctx.registry.get("channel", name).health())}`);
 }
 
-const COMMANDS = { approve: runApprove, weekly: runWeekly, analyze: runAnalyze, "threads-connect": runThreadsConnect, channels: runChannels, produce: runProduce, publish: runPublish, redo: runRedo, status: runStatus, "ig-connect": runIgConnect, "ig-status": runIgStatus };
+/** 앞으로 7일 영상 계획 보기 */
+async function runPlan() {
+  const { upcoming, upcomingText } = require("./core/planner");
+  const { createStore } = require("./core/store");
+  const { loadSettings } = require("./core/settings");
+  const store = createStore();
+  console.log(upcomingText(await upcoming({ store, settings: await loadSettings(store) })));
+}
+
+const COMMANDS = { plan: runPlan, approve: runApprove, weekly: runWeekly, analyze: runAnalyze, "threads-connect": runThreadsConnect, channels: runChannels, produce: runProduce, publish: runPublish, redo: runRedo, status: runStatus, "ig-connect": runIgConnect, "ig-status": runIgStatus };
 if (!COMMANDS[cmd]) {
   console.error(`명령: ${Object.keys(COMMANDS).join(" | ")}`);
   process.exit(2);

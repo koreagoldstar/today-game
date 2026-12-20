@@ -6,6 +6,9 @@
  */
 const crypto = require("crypto");
 const { utmLink } = require("../core/links");
+const { briefFor, tagOf } = require("../growth/briefs");
+
+const MAX_TAGS = 5; // 인스타는 2025-12 부터 게시물당 해시태그 5개까지 — 넓은 태그 대신 사람들이 찾는 말 위주
 
 const MODEL = process.env.LLM_MODEL || "claude-opus-5-5";
 const GENRE_TAG = { arcade: "#아케이드게임", sports: "#스포츠게임", action: "#액션게임", puzzle: "#퍼즐게임", rhythm: "#리듬게임", edu: "#교육게임", adult: "#심심풀이" };
@@ -26,7 +29,8 @@ function factProblems(text, facts) {
 }
 
 function hashtagsFor(facts, profileTags = []) {
-  return [...new Set(["#오늘의게임", "#무료게임", "#웹게임", "#미니게임", ...profileTags, GENRE_TAG[facts.category]].filter(Boolean))].slice(0, 8);
+  const brief = briefFor(facts.id);
+  return [...new Set(["#오늘의게임", ...(brief ? brief.kw.slice(0, 2).map(tagOf) : []), ...profileTags, GENRE_TAG[facts.category], "#무료게임", "#미니게임", "#웹게임"].filter(Boolean))].slice(0, MAX_TAGS);
 }
 
 const TYPE_TAGS = {
@@ -66,7 +70,7 @@ function templateCopy({ source, render, channels, recent = [], profileTags = [],
   if (t) {
     const first = t.openers.find((o) => !recent.includes(o)) || t.openers[t.openers.length - 1];
     const body = t.body.filter(Boolean);
-    const tags = [...new Set(["#오늘의게임", ...TYPE_TAGS[source.sourceType], ...profileTags, GENRE_TAG[f.category], "#무료게임", "#웹게임", "#미니게임"].filter(Boolean))].slice(0, 8);
+    const tags = [...new Set(["#오늘의게임", ...TYPE_TAGS[source.sourceType], ...profileTags, GENRE_TAG[f.category], "#무료게임", "#웹게임", "#미니게임"].filter(Boolean))].slice(0, MAX_TAGS);
     const kind = (render && render.kind) || "image";
     const link = (ch) => utmLink(f.url || "/", { channel: ch, kind, sourceId: source.sourceId, ...linkOpts });
     const out = {};
@@ -79,7 +83,8 @@ function templateCopy({ source, render, channels, recent = [], profileTags = [],
     return out;
   }
   const hook = (render && render.meta && render.meta.hook) || f.title;
-  const openers = [`${hook} 🎮`, `${f.title}, 해 보셨나요? 🎮`, `${f.title} 한 판 어때요? 🎮`, `오늘의 게임 추천: ${f.title} 🎮`, `${f.tag} — ${f.title} 🎮`];
+  const brief = briefFor(f.id);
+  const openers = [brief && brief.open, `${hook} 🎮`, `${f.title}, 해 보셨나요? 🎮`, `${f.title} 한 판 어때요? 🎮`, `오늘의 게임 추천: ${f.title} 🎮`, `${f.tag} — ${f.title} 🎮`];
   const first = openers.find((o) => o && !recent.includes(o)) || openers[openers.length - 1];
   const intro = firstSentence(f.intro);
   // 조작 설명은 짧고 휴대폰에도 맞는 문장일 때만 (사이트 설명은 "컴퓨터에서는 …" 처럼 긴 경우가 많다)
@@ -90,7 +95,7 @@ function templateCopy({ source, render, channels, recent = [], profileTags = [],
   const link = (ch) => utmLink(f.url, { channel: ch, kind, sourceId: source.sourceId, ...linkOpts });
   const out = {};
   for (const ch of channels) {
-    if (ch === "instagram") out[ch] = { caption: [first, intro, how, "오늘의 게임에서 무료로 바로 플레이할 수 있어요.", "프로필 링크에서 플레이!"].filter(Boolean).join("\n"), hashtags: tags, link: link(ch) };
+    if (ch === "instagram") out[ch] = { caption: [first, intro, how, brief ? `🔎 ${brief.kw.join(" · ")} — 설치 없이 무료로 바로 할 수 있어요.` : "오늘의 게임에서 무료로 바로 플레이할 수 있어요.", brief && `💬 ${brief.ask}`, "프로필 링크에서 플레이!"].filter(Boolean).join("\n"), hashtags: tags, link: link(ch) };
     else if (ch === "threads") out[ch] = { caption: [first, intro].filter(Boolean).join("\n"), hashtags: ["#오늘의게임"], link: link(ch) };
     else if (ch === "facebook") out[ch] = { caption: [first, intro, how, `지금 플레이: ${link(ch)}`].filter(Boolean).join("\n"), hashtags: tags.slice(0, 3), link: link(ch) };
     else if (ch === "youtube") out[ch] = { title: `${hook} | ${f.title}`.slice(0, 100), caption: [intro, how, `플레이: ${link(ch)}`].filter(Boolean).join("\n"), hashtags: tags, link: link(ch) };
@@ -113,7 +118,7 @@ function checkAi(copy, { source, channels, recent }) {
     if (recent.includes(first)) bad.push(`${ch}: 최근 문구와 첫 문장이 같음`);
     if (ch === "instagram") {
       if (!c.hashtags.includes("#오늘의게임")) bad.push("instagram: #오늘의게임 없음");
-      if (c.hashtags.length < 5 || c.hashtags.length > 10) bad.push(`instagram: 해시태그 ${c.hashtags.length}개`);
+      if (c.hashtags.length < 3 || c.hashtags.length > MAX_TAGS) bad.push(`instagram: 해시태그 ${c.hashtags.length}개`);
       if (!/프로필 링크/.test(c.caption)) bad.push('instagram: "프로필 링크" 유도 없음');
       if (/https?:\/\//.test(c.caption)) bad.push("instagram: 캡션에 주소 (눌리지 않음)");
     }
@@ -140,7 +145,7 @@ const SYSTEM = `당신은 웹 미니게임 사이트 "오늘의 게임"(todaygam
 - 말투는 해요체 하나로, 문장은 짧게. 이모지는 1~3개. 낚시 · 과장 금지 — 읽은 내용이 실제 게임과 같아야 합니다.
 사실 근거는 사용자가 준 facts 뿐입니다. facts 에 없는 숫자, 순위, 기록, 기능, 수상, 인원 수는 절대 쓰지 마세요.
 채널별 형식:
-- instagram: 4~6줄, 마지막 줄은 "프로필 링크에서 플레이!" 같은 프로필 링크 유도. 캡션에 URL 을 넣지 않음. hashtags 5~10개, "#오늘의게임" 반드시 포함.
+- instagram: 4~6줄, 마지막 줄은 "프로필 링크에서 플레이!" 같은 프로필 링크 유도. 캡션에 URL 을 넣지 않음. hashtags 3~5개(인스타 상한 5), "#오늘의게임" 반드시 포함, 나머지는 사람들이 실제로 검색하는 말. brief 가 있으면 open 을 첫 줄로, kw 의 검색어를 문장에 자연스럽게, ask 질문을 한 줄로 넣음.
 - threads: 대화체 1~3문장. hashtags 0~1개.
 - facebook: 2~5줄, 끝에 주어진 링크를 그대로 넣어도 됨. hashtags 0~3개.
 - youtube: title 은 60자 이내, caption 은 설명 2~4줄 + 주어진 링크. hashtags 3~8개.
@@ -161,7 +166,7 @@ function createCopywriter({ store = null, env = process.env, client = null, prof
 
   async function ask({ source, channels, recent, render, linkOpts }) {
     const links = Object.fromEntries(channels.map((ch) => [ch, utmLink(source.facts.url, { channel: ch, kind: render.kind, sourceId: source.sourceId, ...linkOpts })]));
-    const user = JSON.stringify({ type: source.sourceType, facts: source.facts, hook: render.meta && render.meta.hook, kind: render.kind, channels, links, recentFirstLines: recent.slice(0, 20) });
+    const user = JSON.stringify({ type: source.sourceType, facts: source.facts, brief: briefFor(source.sourceId) || undefined, hook: render.meta && render.meta.hook, kind: render.kind, channels, links, recentFirstLines: recent.slice(0, 20) });
     const cacheKey = `copycache:${crypto.createHash("sha256").update(`${MODEL}\n${SYSTEM}\n${user}`).digest("hex").slice(0, 40)}`;
     if (store) {
       const hit = await store.getJson(cacheKey).catch(() => null);

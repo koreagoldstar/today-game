@@ -27,6 +27,10 @@
 - 12-07~10 에는 이 PC 에서 제작 · 게시했다 (`MKT_MEDIA=local`, `pc/promo-run.ps1` · `install-promo-task.ps1` — 지금은 작업 등록 안 함). local 모드에서는 인스타에 파일을 직접(resumable) 올리고 이미지는 5초 영상으로 바꿨다.
 - 제작은 `produce --ahead` 를 쓰면 내일 피드 미리 (plan.forDay — 승인해도 그날 게시 시각). Actions 워크플로는 아직 --ahead 없이 매일 제작.
 
+## 2026-12-20 성장 전략
+
+- 매일 릴스 먼저 · 게임별 기획표 `growth/briefs.js` (주제 · 썸네일 제목 · 도입부 · 검색어, 순서 = 올리는 순서) · 도입부는 결정적 장면 1.6초(`pickTeaser`) · 썸네일은 사이트 포스터 + 제목 · 해시태그 5개. 근거와 방침: `docs/GROWTH_PLAN.md`. 7일 계획 보기: `run.js plan`.
+
 ## 꼭 지킬 것 (지시서 요약)
 
 1. 기존 사이트 · 게임 · 랭킹 · 챌린지 · URL · SEO · 배포를 훼손하지 않는다. 새 코드는 `marketing/`, `api/mkt-*.js`, `api/_mkt/`, `mkt-admin/`, `.github/workflows/mkt-*.yml` 에만.

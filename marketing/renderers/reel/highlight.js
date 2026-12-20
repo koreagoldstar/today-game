@@ -38,6 +38,17 @@ function pickHighlight({ events, duration }, motion, { min = 15, max = 20, targe
   return best;
 }
 
+const TEASER_S = 1.6; // 맨 앞에 미리 보여 주는 결정적 장면
+
+/** 도입부: 구간 안에서 가장 큰 사건의 "직전까지" (결과가 나오기 바로 전에 끊어 궁금하게). 앞부분 사건뿐이면 null */
+function pickTeaser(hl) {
+  const len = hl.end - hl.start;
+  const e = hl.events.filter((x) => x.type !== "start" && x.rel > HOOK_S + TEASER_S && x.rel < len - 0.3).sort((a, b) => b.weight - a.weight || b.rel - a.rel)[0];
+  if (!e) return null;
+  const end = hl.start + e.rel + (e.type === "clear" || e.type === "fail" ? -0.7 : 0.1); // 클리어 · 실패 창이 뜨기 전에 끊음 (결과가 새지 않게)
+  return { start: +(end - TEASER_S).toFixed(2), end: +end.toFixed(2), type: e.type };
+}
+
 /** 중간 자막: 가운데 부분의 큰 사건 1~3개 (서로 2.6초 이상 떨어지게) */
 function pickCaptionMoments(hl) {
   const len = hl.end - hl.start;
@@ -49,4 +60,4 @@ function pickCaptionMoments(hl) {
   return chosen.sort((a, b) => a.rel - b.rel);
 }
 
-module.exports = { pickHighlight, pickCaptionMoments, HOOK_S, CTA_S };
+module.exports = { pickHighlight, pickCaptionMoments, pickTeaser, TEASER_S, HOOK_S, CTA_S };

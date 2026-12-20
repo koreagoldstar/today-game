@@ -10,13 +10,14 @@ const DEFAULTS = {
   // 요일별 피드 편성 (지시서 §8). 데이터가 모자라면 뒤의 유형으로.
   // spotlight(안 올린 게임 소개 이미지, 어른이용 먼저)는 녹화 릴스 후보가 거의 없어 피드가 비던 날을 채운다 (2026-11-18)
   schedule: {
-    mon: ["ranking", "spotlight"],
-    tue: ["spotlight", "reel"],
-    wed: ["quiz", "spotlight"],
+    // 2026-12-20 성장 전략: 릴스 도달 100~1,000 vs 이미지 · 캐러셀 2~4 → 매일 릴스, 나머지는 릴스가 없을 때만
+    mon: ["reel", "ranking", "spotlight"],
+    tue: ["reel", "spotlight"],
+    wed: ["reel", "quiz", "spotlight"],
     thu: ["reel", "spotlight"],
-    fri: ["new-game", "spotlight"],
-    sat: ["spotlight", "reel"],
-    sun: ["quiz", "spotlight"],
+    fri: ["reel", "new-game", "spotlight"],
+    sat: ["reel", "spotlight"],
+    sun: ["reel", "quiz", "spotlight"],
   },
   // 매일 아침 스토리 — 날마다 하나씩 돌아가며 (자료가 없으면 다음 것). recycle(올린 피드 다시 쓰기)은 관리자 요청으로 기본에서 뺌 (2026-11-15)
   story: ["fortune", "challenge"],
@@ -28,7 +29,7 @@ const DEFAULTS = {
   maxPending: 3, // 승인 대기가 이만큼 쌓이면 새로 만들지 않음 (비용 · 혼동 방지)
   repeatDays: 14, // 이 기간 안에 홍보한 게임은 뒤로
   // 콘텐츠 유형 목표 비율(%) — 성장 실험 초기값. 그날 편성 후보 중 가장 모자란 유형을 만들 수 있는 것을 앞으로 (core/strategy.js)
-  typeMix: { challenge: 40, fail: 25, record: 25, discover: 10 },
+  typeMix: { challenge: 45, fail: 25, record: 30, discover: 0 },
   excludeGames: [], // 홍보하지 않을 게임 id (웹 관리자 "게임별 설정")
   trackClicks: false, // 링크를 /api/mkt-go 로 거쳐 클릭 세기 — api/mkt-go.js 를 운영에 배포한 뒤에만 켤 것
   weights: { max: 2, min: 0.5 }, // 성과(조회 수) 가중치 범위 — 게임 고르기 점수에 곱함

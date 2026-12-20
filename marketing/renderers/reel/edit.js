@@ -83,9 +83,19 @@ async function makeFinal({ raw, hasAudio, hl, ov, outFile, logFile }) {
   return outFile;
 }
 
-/** 릴스의 한 장면 + 큰 글자 → 커버 JPG (1080x1920) */
+/** 도입부(teaser) + 본편을 이어 붙인 원본 — 이음매는 짧은 흰 번쩍임 */
+async function joinTeaser({ raw, hasAudio, teaser, hl, outFile, logFile }) {
+  const cut = ({ start, end }) => ["-ss", String(start), "-t", String(+(end - start).toFixed(3)), "-i", raw];
+  const f = ["[0:v]fps=30,setpts=PTS-STARTPTS,setsar=1[a]", "[1:v]fps=30,setpts=PTS-STARTPTS,setsar=1,fade=t=in:d=0.2:color=white[b]"];
+  if (hasAudio) f.push("[0:a]asetpts=PTS-STARTPTS[x]", "[1:a]asetpts=PTS-STARTPTS[y]", "[a][x][b][y]concat=n=2:v=1:a=1[v][o]");
+  else f.push("[a][b]concat=n=2:v=1:a=0[v]");
+  await run(FFMPEG, ["-y", ...cut(teaser), ...cut(hl), "-filter_complex", f.join(";"), "-map", "[v]", ...(hasAudio ? ["-map", "[o]", "-c:a", "aac", "-b:a", "192k"] : []), "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p", outFile], logFile);
+  return outFile;
+}
+
+/** 원본 게임 화면 한 장(꽉 차게) + 큰 제목 → 커버 JPG (1080x1920) */
 async function makeCover({ video, at, textPng, outFile, logFile }) {
-  await run(FFMPEG, ["-y", "-ss", String(at), "-i", video, "-i", textPng, "-filter_complex", "[0:v][1:v]overlay=0:0", "-frames:v", "1", "-q:v", "2", outFile], logFile);
+  await run(FFMPEG, ["-y", "-ss", String(at), "-i", video, "-i", textPng, "-filter_complex", `[0:v]scale=${OUT.w}:${OUT.h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${OUT.w}:${OUT.h},eq=saturation=1.12[g];[g][1:v]overlay=0:0`, "-frames:v", "1", "-q:v", "2", outFile], logFile);
   return outFile;
 }
 
@@ -100,4 +110,4 @@ async function meanVolume(file) {
   }
 }
 
-module.exports = { makeFinal, makeCover, meanVolume, motionSeries, motionFn };
+module.exports = { joinTeaser, makeFinal, makeCover, meanVolume, motionSeries, motionFn };

@@ -53,6 +53,7 @@ async function pagesFor(source, ctx) {
 }
 
 module.exports = {
+  fileDataUrl,
   kinds: ["image", "carousel", "story"],
   KIND,
 
