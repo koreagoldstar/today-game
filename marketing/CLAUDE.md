@@ -25,7 +25,7 @@
 - 제작 · 게시는 다시 **GitHub Actions** (mkt-produce · mkt-publish, QStash 가 깨움, `permissions: contents: write`). **PC 를 켜지 않아도 게시됨.** PC 는 GPU 게임 녹화 재고만 (`TodayGame-Promo-Clips` → `pc/stock-run.ps1` → record-stock, 토큰은 `gh auth token`).
 - **다 쓴 파일은 바로 지움** (관리자 2026-12-10): 게시가 끝나면 publisher 가 `removeContentMedia`, Actions 가 녹화 재고를 내려받으면 그 자리에서 지움. 하루 한 번 정리: 끝난 콘텐츠 1일 · 쓴 녹화본 1일 · 녹화 25일 · 녹화 재고 한도 450MB · 게임당 1개.
 - 12-07~10 에는 이 PC 에서 제작 · 게시했다 (`MKT_MEDIA=local`, `pc/promo-run.ps1` · `install-promo-task.ps1` — 지금은 작업 등록 안 함). local 모드에서는 인스타에 파일을 직접(resumable) 올리고 이미지는 5초 영상으로 바꿨다.
-- 제작은 `produce --ahead` 를 쓰면 내일 피드 미리 (plan.forDay — 승인해도 그날 게시 시각). Actions 워크플로는 아직 --ahead 없이 매일 제작.
+- **완성본 7일치 미리 만들기 (관리자 2026-12-20 "컴퓨터 켜져 있을 때마다 미리미리"):** PC 가 켜질 때 `stock-run.ps1` 이 `run.js ahead` → 빈 날만 릴스를 만들어 승인 요청 (plan.forDay — 승인하면 그날 19:00, 기한은 그날부터 72시간, 승인 대기 상한에 안 셈). PC 가 꺼져 있으면 Actions 가 그날 빈 자리만 채움.
 
 ## 2026-12-20 성장 전략
 

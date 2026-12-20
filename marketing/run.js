@@ -2,13 +2,14 @@
 "use strict";
 /*
  * 자동 실행 명령 (GitHub Actions · 이 PC 공용)
- *   node marketing/run.js produce [--ahead] [--force] [--slot story|feed] [--type quiz|ranking|…] [--game <id>]
+ *   node marketing/run.js produce [--force] [--slot story|feed] [--type quiz|ranking|…] [--game <id>]
  *        매일 08:00 — 스토리(운세 · 챌린지 · 재활용 돌아가며) + 피드(요일 편성표) → 편집 → 문구 → 검수 → 승인 요청
  *   node marketing/run.js publish                            30분마다 — 텔레그램 답 처리 → 기한 지남 · 멈춘 제작 정리 → 승인 + 시각 지난 것만 게시
  *   node marketing/run.js redo                               관리자가 누른 "문구 다시 · 다시 제작" 처리
  *   node marketing/run.js status                             최근 콘텐츠 상태
  *   node marketing/run.js channels                           채널별 연결 상태 (mock · live)
  *   node marketing/run.js weekly [--monday YYYY-MM-DD]       주간 요약 (보통은 publish 가 월요일에 자동으로)
+ *   node marketing/run.js ahead [--days 7]                  앞으로 며칠치 릴스를 미리 만들어 승인 요청 (PC 가 켜질 때 자동)
  *   node marketing/run.js plan                              앞으로 7일 영상 계획 (주제 · 제목 · 도입부 · 검색어)
  *   node marketing/run.js analyze [--save]                   최근 30일 성과 분석 · 다음 실험 제안 (보기만, 설정은 안 바꿈)
  *   node marketing/run.js ig-connect | threads-connect       토큰 연결 (IG_NEW_TOKEN · THREADS_NEW_TOKEN 환경 변수로)
@@ -110,32 +111,45 @@ async function produceSlot(ctx, slot) {
   return { slot, skipped: skipped.length ? skipped.join(" / ") : "만들 수 있는 후보가 없습니다" };
 }
 
-/** 내일 피드 미리 만들기 (--ahead, 이 PC 가 켜져 있을 때) — 날짜에 묶인 유형(운세 · 챌린지 등 validDay)과 스토리는 그날 만든다 */
-async function produceAhead(ctx) {
-  const { planSlot, produceGate } = require("./core/planner");
-  const { store, settings } = ctx;
-  const t = Date.parse(`${seoulDay()}T12:00:00+09:00`) + 86400000;
-  const day = seoulDay(t);
-  const gate = produceGate(await store.listContents(100), settings, day, "feed");
-  if (!gate.ok && !argv.includes("--force")) return { slot: "feed", day, skipped: gate.reason.replace("오늘", "내일") };
-  const skipped = [];
-  tries: for (let n = 0; n < QC_TRIES; n++) {
-    for (const p of (await planSlot(ctx, "feed", { now: t })).plans) {
-      if (p.validDay) continue;
-      const doc = await produce(ctx, { ...p, forDay: day, reason: `${p.reason || p.sourceType} (내일 ${day} 것 미리)` });
-      if (doc.status === "CANCELLED" && doc.skipped) {
-        skipped.push(`${p.sourceType}: ${doc.skipped}`);
-        continue;
-      }
-      if (n < QC_TRIES - 1 && qcFailedGame(p, doc)) {
-        skipped.push(`${p.sourceId}: 검수 실패`);
-        continue tries;
-      }
-      return { slot: "feed", day, doc, skipped };
+/** 내일부터 days 일 중 빈 날의 릴스를 미리 만든다 — 이미지 · 퀴즈와 스토리는 그날 만든다. 하나마다 잠금 (PC 를 중간에 꺼도 오래 안 막힘) */
+async function produceAhead(ctx, days) {
+  const { planSlot, emptyDays } = require("./core/planner");
+  const { store } = ctx;
+  const results = [];
+  for (const day of emptyDays(await store.listContents(200), Date.now(), days)) {
+    let made = null;
+    for (let n = 0; n < QC_TRIES && !made; n++) {
+      made = await store.withLock("produce", 900, async () => {
+        if (!emptyDays(await store.listContents(200), Date.now(), days).includes(day)) return { day, skipped: "그사이 채워짐" };
+        const p = (await planSlot(ctx, "feed", { types: ["reel"] })).plans[0];
+        if (!p) return { day, skipped: "쓸 수 있는 녹화본이 없습니다", stop: true };
+        const doc = await produce(ctx, { ...p, forDay: day, reason: `${p.reason} (${day} 것 미리)` });
+        return qcFailedGame(p, doc) && n < QC_TRIES - 1 ? null : { day, doc };
+      });
     }
-    break;
+    results.push(made);
+    console.log(`미리 ${day}: ${made.doc ? brief(made.doc) : `건너뜀 (${made.skipped})`}`);
+    if (made.stop) break;
   }
-  return { slot: "feed", day, skipped: skipped.length ? skipped.join(" / ") : "미리 만들 후보가 없습니다" };
+  return results;
+}
+
+/** PC 가 켜질 때: 앞으로 7일(--days N) 피드를 채워 둔다 */
+async function runAhead() {
+  process.env.MKT_RUNNER = "actions"; // 이 PC 에서도 새로 녹화하지 않고 쌓아 둔 녹화본으로 (빠름)
+  const days = Number(opt("--days") || 7);
+  if (!(Number.isInteger(days) && days >= 1 && days <= 14)) throw new Error("--days 는 1~14 입니다.");
+  const { ctx, store } = await setup();
+  ctx.registry.register("renderer", "reel", require("./renderers/reel"));
+  const job = await store.jobStart("ahead");
+  try {
+    const r = await produceAhead(ctx, days);
+    if (!r.length) console.log(`앞으로 ${days}일 피드가 다 차 있습니다.`);
+    await store.jobEnd(job, { status: "DONE", result: r.map((x) => `${x.day}: ${x.doc ? x.doc.id : x.skipped}`).join(" · ") });
+  } catch (e) {
+    await store.jobEnd(job, { status: "FAILED", error: e.message });
+    throw e;
+  }
 }
 
 async function runProduce() {
@@ -148,7 +162,6 @@ async function runProduce() {
   try {
     await store.withLock("produce", 3600, async () => {
       for (const slot of slots) results.push(await produceSlot(ctx, slot));
-      if (argv.includes("--ahead") && !only) results.push({ ...(await produceAhead(ctx)), ahead: true });
     });
   } catch (e) {
     await store.jobEnd(job, { status: "FAILED", error: e.message });
@@ -156,7 +169,7 @@ async function runProduce() {
   }
   const failed = results.some((r) => r.doc && r.doc.status === "FAILED");
   await store.jobEnd(job, { status: failed ? "FAILED" : "DONE", result: results.map((r) => `${r.slot}: ${r.doc ? r.doc.id : `건너뜀 (${r.skipped})`}`).join(" · ") });
-  for (const r of results) console.log(`${r.ahead ? `내일(${r.day}) ` : ""}${r.slot === "story" ? "스토리" : "피드"} ${r.doc ? `제작: ${brief(r.doc)}${r.skipped && r.skipped.length ? ` (앞 후보 건너뜀: ${r.skipped.join(" / ")})` : ""}` : `건너뜀: ${r.skipped}`}`);
+  for (const r of results) console.log(`${r.slot === "story" ? "스토리" : "피드"} ${r.doc ? `제작: ${brief(r.doc)}${r.skipped && r.skipped.length ? ` (앞 후보 건너뜀: ${r.skipped.join(" / ")})` : ""}` : `건너뜀: ${r.skipped}`}`);
   if (failed) process.exitCode = 1;
 }
 
@@ -284,7 +297,7 @@ async function runPlan() {
   console.log(upcomingText(await upcoming({ store, settings: await loadSettings(store) })));
 }
 
-const COMMANDS = { plan: runPlan, approve: runApprove, weekly: runWeekly, analyze: runAnalyze, "threads-connect": runThreadsConnect, channels: runChannels, produce: runProduce, publish: runPublish, redo: runRedo, status: runStatus, "ig-connect": runIgConnect, "ig-status": runIgStatus };
+const COMMANDS = { plan: runPlan, ahead: runAhead, approve: runApprove, weekly: runWeekly, analyze: runAnalyze, "threads-connect": runThreadsConnect, channels: runChannels, produce: runProduce, publish: runPublish, redo: runRedo, status: runStatus, "ig-connect": runIgConnect, "ig-status": runIgStatus };
 if (!COMMANDS[cmd]) {
   console.error(`명령: ${Object.keys(COMMANDS).join(" | ")}`);
   process.exit(2);

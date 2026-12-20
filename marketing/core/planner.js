@@ -10,7 +10,7 @@ const { listProfiles, loadProfile } = require("../renderers/reel/record");
 const { availableClips, gameHash } = require("./clips");
 const { readCatalog } = require("../sources/game");
 const { seoulDay, seoulWeekday } = require("./settings");
-const { postedGameId, GAME_SOURCES } = require("./state");
+const { KO, postedGameId, GAME_SOURCES } = require("./state");
 const { wantedType, canMake } = require("./strategy");
 const { promotable, thumbOf } = require("../sources/new-game");
 const { BRIEFS, briefFor } = require("../growth/briefs");
@@ -121,10 +121,22 @@ async function scoreGames(ctx, { now = Date.now(), runner = process.env.MKT_RUNN
   return out.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
 }
 
+/** 그날 그 자리를 맡은 콘텐츠 — 그날 것으로 만들었거나 그날 올리기로 예약된 것 */
+const onDay = (list, day, slot = "feed") =>
+  list.find((d) => d.slot === slot && !["FAILED", "CANCELLED"].includes(d.status) && (d.dateKey === day || (d.scheduledAt && seoulDay(Date.parse(d.scheduledAt)) === day)));
+
+/** 내일부터 days 일 중 피드가 빈 날 */
+function emptyDays(list, now, days) {
+  const all = Array.from({ length: days }, (_, i) => seoulDay(now + (i + 1) * DAY));
+  // 반려 · 기한 지남은 앞날이면 다시 채운다
+  const live = list.filter((d) => !["REJECTED", "EXPIRED"].includes(d.status));
+  return all.filter((day) => !onDay(live, day));
+}
+
 /** 오늘 새로 만들어도 되는지: 오늘 그 자리(피드 · 스토리)가 이미 있거나(하루 1개) 승인 대기가 상한만큼 쌓였으면 안 만든다 */
 function produceGate(list, settings, today, slot = "feed") {
-  if (list.some((d) => d.dateKey === today && d.slot === slot && !["FAILED", "CANCELLED"].includes(d.status))) return { ok: false, reason: `오늘 ${slot === "story" ? "스토리" : "피드"} 콘텐츠가 이미 있습니다` };
-  const waiting = list.filter((d) => d.status === "READY_FOR_APPROVAL").length;
+  if (onDay(list, today, slot)) return { ok: false, reason: `오늘 ${slot === "story" ? "스토리" : "피드"} 콘텐츠가 이미 있습니다` };
+  const waiting = list.filter((d) => d.status === "READY_FOR_APPROVAL" && !(d.plan && d.plan.forDay > today)).length; // 앞날 것을 미리 만든 건 안 셈
   if (waiting >= settings.maxPending) return { ok: false, reason: `승인 대기가 ${waiting}개라 새로 만들지 않습니다 (상한 ${settings.maxPending})` };
   return { ok: true };
 }
@@ -132,10 +144,19 @@ function produceGate(list, settings, today, slot = "feed") {
 /** 앞으로 며칠의 영상 계획 (지금 고를 수 있는 게임을 점수 순으로 하루 하나씩) — 보여 주기용, 실제 선정은 그날 다시 */
 async function upcoming(ctx, { now = Date.now(), days = 7, runner = "actions" } = {}) {
   const games = (await scoreGames(ctx, { now, runner })).filter((g) => g.eligible && g.score >= 0 && briefFor(g.id));
-  return games.slice(0, days).map((g, i) => ({ day: seoulDay(now + i * DAY), ...briefFor(g.id) }));
+  const list = (await ctx.store.listContents(200)).filter((d) => !["REJECTED", "EXPIRED"].includes(d.status));
+  const out = [];
+  for (let i = 0; i < days; i++) {
+    const day = seoulDay(now + i * DAY);
+    const scheduled = list.find((d) => d.slot === "feed" && d.scheduledAt && seoulDay(Date.parse(d.scheduledAt)) === day && ["SCHEDULED", "PUBLISHING", "PUBLISHED"].includes(d.status));
+    const doc = scheduled || onDay(list.filter((d) => !d.scheduledAt), day);
+    const b = doc ? doc.source && briefFor(doc.source.sourceId) : games.length ? briefFor(games.shift().id) : null;
+    if (b) out.push({ day, ...b, state: doc ? KO[doc.status] : "만들 예정" });
+  }
+  return out;
 }
 const upcomingText = (list) =>
-  [`🗓 앞으로 ${list.length}일 영상 계획 (승인한 것만 올라감)`, ...list.map((b) => `${b.day.slice(5)} · ${b.theme}\n  제목: ${b.title.replace("\n", " ")}\n  도입부: ${b.hook}\n  검색어: ${b.kw.join(", ")}`)].join("\n");
+  [`🗓 앞으로 ${list.length}일 영상 계획 (승인한 것만 올라감)`, ...list.map((b) => `${b.day.slice(5)} · ${b.theme} [${b.state}]\n  제목: ${b.title.replace("\n", " ")}\n  도입부: ${b.hook}\n  검색어: ${b.kw.join(", ")}`)].join("\n");
 
 /** 오늘의 계획. 고를 게임이 없으면 null */
 async function planToday(ctx, opts = {}) {
@@ -228,4 +249,4 @@ async function planSlot(ctx, slot, opts = {}) {
   return { plans, ranked };
 }
 
-module.exports = { upcoming, upcomingText, planToday, planSlot, scoreGames, produceGate, postedGames, pickSpotlight, TYPES };
+module.exports = { emptyDays, upcoming, upcomingText, planToday, planSlot, scoreGames, produceGate, postedGames, pickSpotlight, TYPES };

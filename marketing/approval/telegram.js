@@ -88,7 +88,7 @@ function createTelegram({ store, approval, settings, token, chatId, fetchImpl, l
   const chat = String(chatId || "");
   if (!/^-?\d+$/.test(chat)) throw new Error("TG_ADMIN_CHAT_ID 가 숫자가 아닙니다.");
   const send = (text, extra = {}) => tg.call("sendMessage", { chat_id: chat, text: text.slice(0, 4096), ...extra });
-  const remember = (messageId, value) => store.setJson(`tg:msg:${messageId}`, value, { ex: 8 * 86400 });
+  const remember = (messageId, value) => store.setJson(`tg:msg:${messageId}`, value, { ex: 14 * 86400 });
 
   async function requestApproval(doc) {
     const files = (doc.render && doc.render.files) || [];

@@ -77,7 +77,9 @@ function isExpired(doc, now = Date.now(), hours = 72) {
   if (doc.status !== "READY_FOR_APPROVAL") return false;
   const day = new Date(now + 9 * 3600e3).toISOString().slice(0, 10); // 서울 날짜
   if (doc.plan && doc.plan.validDay && doc.plan.validDay < day) return true;
-  return !!doc.readyAt && now - Date.parse(doc.readyAt) > hours * 3600 * 1000;
+  // 미리 만든 것(plan.forDay)은 올릴 날부터 기한을 셈 — 며칠 앞서 만들어도 그 전에 지나지 않게
+  const from = Math.max(Date.parse(doc.readyAt) || 0, doc.plan && doc.plan.forDay ? Date.parse(`${doc.plan.forDay}T00:00:00+09:00`) : 0);
+  return !!doc.readyAt && now - from > hours * 3600 * 1000;
 }
 
 /** 게임 하나를 홍보하는 콘텐츠 종류 (플레이 릴스 · 신작 · 게임 소개 이미지) */
