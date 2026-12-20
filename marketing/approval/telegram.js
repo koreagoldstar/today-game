@@ -37,6 +37,9 @@ function approvalText(doc, nextAt) {
     `채널: ${doc.channels.map((c) => CH_KO[c] || c).join(", ")}`,
     `게시 예정: ${nextAt === "now" ? "승인하면 바로" : nextAt ? kst(nextAt) : "승인하면 다음 빈 자리"}`,
     `검수: ${doc.qc ? (doc.qc.passed ? `통과 (${doc.qc.checks.length}항목)` : `불합격 ${fails.map((c) => c.reason).join(" / ")}`) : "-"}`,
+    doc.render && doc.render.meta.theme ? `주제: ${doc.render.meta.theme}` : "",
+    doc.render && doc.render.meta.coverTitle ? `썸네일 제목: ${doc.render.meta.coverTitle}` : "",
+    doc.render && doc.render.meta.hook ? `영상 도입부: ${doc.render.meta.hook}${doc.render.meta.teaser ? " (결정적 장면 먼저)" : ""}` : "",
     "",
   ];
   for (const ch of doc.channels) {
@@ -94,6 +97,8 @@ function createTelegram({ store, approval, settings, token, chatId, fetchImpl, l
     const pics = files.filter((f) => (f.role === "slide" || f.role === "image") && f.path && fs.existsSync(f.path)).slice(0, 10); // 앨범은 10장까지
     if (video && video.path && fs.existsSync(video.path) && fs.statSync(video.path).size <= 50 * 1024 * 1024) {
       await tg.sendFile("sendVideo", "video", video.path, { chat_id: chat, caption: cap, supports_streaming: "true" });
+      const cover = files.find((f) => f.role === "cover");
+      if (cover && cover.path && fs.existsSync(cover.path)) await tg.sendFile("sendPhoto", "photo", cover.path, { chat_id: chat, caption: "썸네일 (프로필 격자에는 가운데만 보임)" });
     } else if (video && video.url) {
       await send(`영상: ${video.url}`);
     } else if (pics.length === 1) {

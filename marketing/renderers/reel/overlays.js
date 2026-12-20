@@ -130,13 +130,18 @@ function ctaHtml(L) {
   );
 }
 
-/* 커버(첫 화면 이미지)용 큰 글자: 게임 이름 + 한 줄 */
-function coverHtml({ title, line }, L) {
+/* 썸네일: 큰 제목(두 줄) + 게임 이름. 프로필 격자는 가운데 3:4 (세로 240~1680) 만 보여서 글자를 그 안에 둔다 */
+function coverHtml({ title, name, poster = null }, L) {
+  const lines = String(title).split("\n");
   return page(
-    `<div class="abs box"><div class="t stroke">${esc(title)}</div>${line ? `<div class="s stroke">${esc(line)}</div>` : ""}</div>`,
-    `.box{left:40px;right:40px;top:1120px;display:flex;flex-direction:column;align-items:center;gap:18px}
-.t{font-size:120px;font-weight:900;line-height:1.05;letter-spacing:-4px;color:#fff;text-align:center;white-space:nowrap;-webkit-text-stroke:16px rgba(20,12,30,.92)}
-.s{font-size:64px;font-weight:900;color:${L.accent2};white-space:nowrap;-webkit-text-stroke:12px rgba(20,12,30,.92)}`
+    `<div class="abs shade"></div>${poster ? `<div class="abs pbox"><img src="${poster}"></div>` : ""}<div class="abs box"><div class="name">${esc(name)}</div>${lines.map((x, i) => `<div class="t stroke ${i === lines.length - 1 ? "hi" : ""}">${esc(x)}</div>`).join("")}</div>`,
+    `.shade{left:0;right:0;top:0;bottom:0;background:${poster ? `linear-gradient(160deg,${L.accent}cc,rgba(12,6,24,.88) 70%)` : "linear-gradient(180deg,rgba(12,6,24,0) 47%,rgba(12,6,24,.85) 72%,rgba(12,6,24,.92))"}}
+.pbox{left:100px;right:100px;top:290px;height:820px;display:flex;align-items:center;justify-content:center}
+.pbox img{width:820px;height:auto;max-height:820px;border-radius:56px;border:12px solid #fff;box-shadow:0 24px 70px rgba(0,0,0,.5)}
+.box{left:60px;right:60px;top:1130px;height:520px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:12px}
+.name{background:${L.accent};color:#fff;font-size:46px;font-weight:900;padding:8px 34px 12px;border-radius:999px;white-space:nowrap;margin-bottom:10px}
+.t{font-size:168px;font-weight:900;line-height:1.08;letter-spacing:-7px;color:#fff;white-space:nowrap;-webkit-text-stroke:20px rgba(20,12,30,.95)}
+.hi{color:${L.accent2}}`
   );
 }
 

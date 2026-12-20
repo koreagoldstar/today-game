@@ -152,6 +152,13 @@ async function weeklyReport(ctx, now = Date.now()) {
   } catch (e) {
     if (ctx.logger) await ctx.logger.warn(`성과 분석 실패: ${e.message}`);
   }
+  try {
+    const { upcoming, upcomingText } = require("./planner");
+    const next = await upcoming(ctx, { now });
+    if (next.length) lines.push("", upcomingText(next));
+  } catch (e) {
+    if (ctx.logger) await ctx.logger.warn(`다음 주 계획 실패: ${e.message}`);
+  }
   const report = { week, at: new Date(now).toISOString(), text: lines.join("\n"), posted: posted.length, real: real.length, views, clicks, suggestions: analysis ? analysis.suggestions.map((x) => x.key) : [] };
   await store.setJson("report:weekly", report, { ex: 60 * 86400 });
   return report;

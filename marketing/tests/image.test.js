@@ -81,19 +81,19 @@ test("챌린지: 운영 /api/challenge 를 GET 으로만 읽고, 참여 0명이�
   assert.equal("participants" in r.facts, false);
 });
 
-test("편성: 월=랭킹→릴스, 수=퀴즈 캐러셀, 금=신작은 Source 없으면 건너뜀, 스토리는 날마다 돌아가며 · 인스타만 · 그날만 맞는 표시", async () => {
+test("편성: 매일 릴스 먼저, 없으면 월=랭킹 · 수=퀴즈 캐러셀, 금=신작은 Source 없으면 건너뜀, 스토리는 날마다 돌아가며 · 인스타만 · 그날만 맞는 표시", async () => {
   const base = withImage(makeCtx({ settings: { channels: ["instagram", "threads"] } }));
   base.registry.register("source", "game", require("../sources/game"));
   const at = (iso) => ({ now: Date.parse(iso), runner: "pc" });
   const mon = await planSlot(base.ctx, "feed", at("2026-11-09T08:10:00+09:00"));
-  assert.deepEqual(mon.plans.map((p) => [p.sourceType, p.kind]), [["ranking", "image"], ["spotlight", "image"]]);
+  assert.deepEqual(mon.plans.map((p) => [p.sourceType, p.kind]), [["game", "reel"], ["ranking", "image"], ["spotlight", "image"]]);
   const wed = await planSlot(base.ctx, "feed", at("2026-11-11T08:10:00+09:00"));
-  assert.deepEqual(wed.plans.map((p) => [p.sourceType, p.kind, p.renderer]), [["quiz", "carousel", "image"], ["spotlight", "image", "image"]]);
-  assert.deepEqual(wed.plans[0].channels, ["instagram", "threads"]);
+  assert.deepEqual(wed.plans.map((p) => [p.sourceType, p.kind, p.renderer]), [["game", "reel", "reel"], ["quiz", "carousel", "image"], ["spotlight", "image", "image"]]);
+  assert.deepEqual(wed.plans[1].channels, ["instagram", "threads"]);
   const thu = await planSlot(base.ctx, "feed", at("2026-11-12T08:10:00+09:00"));
   assert.deepEqual(thu.plans.map((p) => p.sourceType), ["game", "spotlight"], "릴스 후보가 있으면 릴스, 없으면 게임 소개로");
   const fri = await planSlot(base.ctx, "feed", at("2026-11-13T08:10:00+09:00"));
-  assert.deepEqual(fri.plans.map((p) => p.sourceType), ["spotlight"]);
+  assert.deepEqual(fri.plans.map((p) => p.sourceType), ["game", "spotlight"]);
   const s1 = await planSlot(base.ctx, "story", at("2026-11-09T08:10:00+09:00"));
   const s2 = await planSlot(base.ctx, "story", at("2026-11-10T08:10:00+09:00"));
   assert.equal(s1.plans.length, 2);

@@ -9,11 +9,14 @@ const path = require("path");
 const { recordGame, loadProfile, ROOT } = require("./record");
 const { launch } = require("./browser");
 const { probe } = require("./encode");
-const { pickHighlight, pickCaptionMoments, HOOK_S, CTA_S } = require("./highlight");
-const { makeFinal, makeCover, motionSeries, motionFn } = require("./edit");
+const { pickHighlight, pickCaptionMoments, pickTeaser, TEASER_S, HOOK_S, CTA_S } = require("./highlight");
+const { joinTeaser, makeFinal, makeCover, motionSeries, motionFn } = require("./edit");
 const ovl = require("./overlays");
 const { checkReel } = require("./qc");
 const { hookOptions: hookOptionsFor } = require("../../core/strategy");
+const { briefFor } = require("../../growth/briefs");
+const { thumbOf } = require("../../sources/new-game");
+const { fileDataUrl } = require("../image");
 
 // 사건 자막: 게임이 남긴 짧은 한국어 이름이면 그대로, 아니면 종류별 반응 (사실을 지어내지 않는 감탄만)
 const REACT = { score: ["좋아!", "나이스!"], combo: ["계속 간다!", "또 획득!"], near: ["아슬아슬!", "앗!"], miss: ["아깝다!"], fail: ["앗!", "아깝다!"], clear: ["해냈다!"], drop: ["간다!"] };
@@ -87,7 +90,7 @@ module.exports = {
     // 실패·반전형이 모자라면 실패 장면이 든 구간을 더 쳐준다 (실패 장면이 없으면 결과 유형도 실패형이 아님 — 지어내지 않음)
     const want = doc.plan.wantType;
     const events = want === "fail" ? clip.meta.events.map((e) => (e.type === "fail" ? { ...e, weight: e.weight * 2.5 } : e)) : clip.meta.events;
-    const hl = pickHighlight({ events, duration: clip.meta.durationSec }, motionFn(motionSeries(clip.file)), { min, max, target: Math.min(max, 18), avoid });
+    const hl = pickHighlight({ events, duration: clip.meta.durationSec }, motionFn(motionSeries(clip.file)), { min, max, target: Math.min(max - TEASER_S, 16.4), avoid });
     if (!hl) throw new Error("하이라이트 구간을 찾지 못했습니다 (플레이 시간이 너무 짧음).");
 
     // 3) 템플릿 · 문구 (같은 장르에서 최근에 쓴 것은 피함)
@@ -98,9 +101,13 @@ module.exports = {
     const hasFail = hl.events.some((e) => e.type === "fail");
     const hookType = want === "fail" && !hasFail ? "challenge" : want && want !== "discover" ? want : null;
     const hookOptions = hookType ? hookOptionsFor({ type: hookType, facts: source.facts, profileHooks: profile.hooks || [], used: usedHooks }) : null;
-    const hook = hookOptions ? hookOptions[0] : (profile.hooks || [source.facts.title]).find((h) => !usedHooks.includes(h)) || profile.hooks[0];
+    const brief = briefFor(source.sourceId); // 기획표에 있으면 그 게임만의 도입부가 먼저
+    const hook = brief && !usedHooks.includes(brief.hook) ? brief.hook : hookOptions ? hookOptions[0] : (profile.hooks || [source.facts.title]).find((h) => !usedHooks.includes(h)) || profile.hooks[0];
+    const teaser = pickTeaser(hl);
+    const shift = teaser ? TEASER_S : 0;
     const used = [];
     const moments = pickCaptionMoments(hl)
+      .map((e) => ({ ...e, rel: +(e.rel + shift).toFixed(2) }))
       .map((e) => {
         const text = captionText(e, used);
         if (text) used.push(text);
@@ -127,12 +134,17 @@ module.exports = {
 
       // 4) 합성 + 커버 (가장 큰 사건 장면)
       const video = f("reel.mp4");
-      await makeFinal({ raw: clip.file, hasAudio: !!clip.meta.hasAudio, hl, ov, outFile: video, logFile: f("edit.log") });
+      const hasAudio = !!clip.meta.hasAudio;
+      const raw = teaser ? await joinTeaser({ raw: clip.file, hasAudio, teaser, hl, outFile: f("joined.mp4"), logFile: f("edit.log") }) : clip.file;
+      await makeFinal({ raw, hasAudio, hl: teaser ? { start: 0, end: hl.end - hl.start + shift } : hl, ov, outFile: video, logFile: f("edit.log") });
       const len = hl.end - hl.start;
       const best = [...hl.events].filter((e) => e.rel > HOOK_S && e.rel < len - CTA_S).sort((a, b) => b.weight - a.weight)[0];
       const at = best ? Math.min(len - CTA_S - 0.2, best.rel + 0.25) : len / 2;
-      const coverPng = await painter.png(ovl.coverHtml({ title: source.facts.title, line: hook }, L), f("cover-text.png"));
-      const cover = await makeCover({ video, at, textPng: coverPng, outFile: f("cover.jpg"), logFile: f("edit.log") });
+      const coverTitle = brief ? brief.title : source.facts.title;
+      const thumb = thumbOf(source.sourceId); // 사이트의 그린 포스터 (관리자: 썸네일은 화면 캡처보다 포스터)
+      const poster = thumb ? fileDataUrl(thumb) : null;
+      const coverPng = await painter.png(ovl.coverHtml({ title: coverTitle, name: source.facts.title, poster }, L), f("cover-text.png"));
+      const cover = await makeCover({ video: clip.file, at: hl.start + at, textPng: coverPng, outFile: f("cover.jpg"), logFile: f("edit.log") });
       const info = probe(video);
       return {
         kind: "reel",
@@ -146,6 +158,9 @@ module.exports = {
           genre,
           template: L.template,
           hook,
+          coverTitle: coverTitle.replace("\n", " "),
+          ...(brief ? { theme: brief.theme, keywords: brief.kw } : {}),
+          ...(teaser ? { teaser } : {}),
           ...(hookOptions ? { hookOptions } : {}),
           captions: moments.map((m) => ({ at: m.rel, text: m.text, type: m.type })),
           highlight: { start: hl.start, end: hl.end, score: hl.score },

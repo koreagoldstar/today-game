@@ -13,6 +13,7 @@ const { seoulDay, seoulWeekday } = require("./settings");
 const { postedGameId, GAME_SOURCES } = require("./state");
 const { wantedType, canMake } = require("./strategy");
 const { promotable, thumbOf } = require("../sources/new-game");
+const { BRIEFS, briefFor } = require("../growth/briefs");
 
 // 게임 소개 이미지(spotlight)는 이 칸의 게임부터 (2026-11-16 관리자: "어른이용 게임부터 올리면 반응이 좋을 것")
 const SPOTLIGHT_FIRST = ["adult"];
@@ -104,6 +105,11 @@ async function scoreGames(ctx, { now = Date.now(), runner = process.env.MKT_RUNN
       reasons.push("신작");
     }
     score += Math.min(30, since === Infinity ? 30 : since);
+    const brief = briefFor(id);
+    if (brief) {
+      score += (BRIEFS.length - brief.rank) / 10; // 기획표 순서 (점수가 같은 게임끼리만 갈림)
+      reasons.push(`기획 ${brief.rank + 1}번째: ${brief.theme}`);
+    }
     if (weights[id]) {
       score *= weights[id];
       reasons.push(`성과 x${weights[id]}`);
@@ -122,6 +128,14 @@ function produceGate(list, settings, today, slot = "feed") {
   if (waiting >= settings.maxPending) return { ok: false, reason: `승인 대기가 ${waiting}개라 새로 만들지 않습니다 (상한 ${settings.maxPending})` };
   return { ok: true };
 }
+
+/** 앞으로 며칠의 영상 계획 (지금 고를 수 있는 게임을 점수 순으로 하루 하나씩) — 보여 주기용, 실제 선정은 그날 다시 */
+async function upcoming(ctx, { now = Date.now(), days = 7, runner = "actions" } = {}) {
+  const games = (await scoreGames(ctx, { now, runner })).filter((g) => g.eligible && g.score >= 0 && briefFor(g.id));
+  return games.slice(0, days).map((g, i) => ({ day: seoulDay(now + i * DAY), ...briefFor(g.id) }));
+}
+const upcomingText = (list) =>
+  [`🗓 앞으로 ${list.length}일 영상 계획 (승인한 것만 올라감)`, ...list.map((b) => `${b.day.slice(5)} · ${b.theme}\n  제목: ${b.title.replace("\n", " ")}\n  도입부: ${b.hook}\n  검색어: ${b.kw.join(", ")}`)].join("\n");
 
 /** 오늘의 계획. 고를 게임이 없으면 null */
 async function planToday(ctx, opts = {}) {
@@ -214,4 +228,4 @@ async function planSlot(ctx, slot, opts = {}) {
   return { plans, ranked };
 }
 
-module.exports = { planToday, planSlot, scoreGames, produceGate, postedGames, pickSpotlight, TYPES };
+module.exports = { upcoming, upcomingText, planToday, planSlot, scoreGames, produceGate, postedGames, pickSpotlight, TYPES };
