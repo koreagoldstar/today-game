@@ -117,7 +117,7 @@ async function produceAhead(ctx) {
   const t = Date.parse(`${seoulDay()}T12:00:00+09:00`) + 86400000;
   const day = seoulDay(t);
   const gate = produceGate(await store.listContents(100), settings, day, "feed");
-  if (!gate.ok) return { slot: "feed", day, skipped: gate.reason.replace("오늘", "내일") };
+  if (!gate.ok && !argv.includes("--force")) return { slot: "feed", day, skipped: gate.reason.replace("오늘", "내일") };
   const skipped = [];
   tries: for (let n = 0; n < QC_TRIES; n++) {
     for (const p of (await planSlot(ctx, "feed", { now: t })).plans) {
