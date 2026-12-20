@@ -94,17 +94,19 @@ function createTelegram({ store, approval, settings, token, chatId, fetchImpl, l
     const files = (doc.render && doc.render.files) || [];
     const cap = `${doc.render && doc.render.meta.title} · ${doc.id} · 버전 ${doc.version}`.slice(0, 1024);
     const video = files.find((f) => f.role === "video");
+    // 영상 · 사진 전송이 끊겨도 승인 버튼은 꼭 보낸다 (버튼이 없으면 아무도 승인할 수 없음)
+    const tryFile = (p, url) => p.catch((e) => (logger && logger.warn(`승인용 파일 전송 실패: ${e.message}`), send(`파일을 보내지 못했습니다: ${url || "웹 관리자에서 확인해 주세요"}`).catch(() => {})));
     const pics = files.filter((f) => (f.role === "slide" || f.role === "image") && f.path && fs.existsSync(f.path)).slice(0, 10); // 앨범은 10장까지
     if (video && video.path && fs.existsSync(video.path) && fs.statSync(video.path).size <= 50 * 1024 * 1024) {
-      await tg.sendFile("sendVideo", "video", video.path, { chat_id: chat, caption: cap, supports_streaming: "true" });
+      await tryFile(tg.sendFile("sendVideo", "video", video.path, { chat_id: chat, caption: cap, supports_streaming: "true" }), video.url);
       const cover = files.find((f) => f.role === "cover");
-      if (cover && cover.path && fs.existsSync(cover.path)) await tg.sendFile("sendPhoto", "photo", cover.path, { chat_id: chat, caption: "썸네일 (프로필 격자에는 가운데만 보임)" });
+      if (cover && cover.path && fs.existsSync(cover.path)) await tryFile(tg.sendFile("sendPhoto", "photo", cover.path, { chat_id: chat, caption: "썸네일 (프로필 격자에는 가운데만 보임)" }), cover.url);
     } else if (video && video.url) {
       await send(`영상: ${video.url}`);
     } else if (pics.length === 1) {
-      await tg.sendFile("sendPhoto", "photo", pics[0].path, { chat_id: chat, caption: cap });
+      await tryFile(tg.sendFile("sendPhoto", "photo", pics[0].path, { chat_id: chat, caption: cap }), pics[0].url);
     } else if (pics.length > 1) {
-      await tg.sendFiles("sendMediaGroup", Object.fromEntries(pics.map((p, i) => [`p${i}`, p.path])), { chat_id: chat, media: pics.map((p, i) => ({ type: "photo", media: `attach://p${i}`, ...(i === 0 ? { caption: cap } : {}) })) });
+      await tryFile(tg.sendFiles("sendMediaGroup", Object.fromEntries(pics.map((p, i) => [`p${i}`, p.path])), { chat_id: chat, media: pics.map((p, i) => ({ type: "photo", media: `attach://p${i}`, ...(i === 0 ? { caption: cap } : {}) })) }), pics[0].url);
     }
     const { nextSlot, slotCounts } = require("../core/approval");
     let nextAt = null;
@@ -112,7 +114,8 @@ function createTelegram({ store, approval, settings, token, chatId, fetchImpl, l
       nextAt = nextSlot(settings, doc, slotCounts(await store.listContents(200), doc.slot, doc.id), now());
       if (Date.parse(nextAt) <= now()) nextAt = "now";
     } catch (_) {}
-    const m = await send(approvalText(doc, nextAt), { reply_markup: keyboard(doc) });
+    const ask = () => send(approvalText(doc, nextAt), { reply_markup: keyboard(doc) });
+    const m = await ask().catch(ask); // 잠깐 끊긴 것이면 한 번 더
     await remember(m.message_id, { kind: "approval", id: doc.id, version: doc.version });
     return m;
   }

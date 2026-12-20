@@ -202,3 +202,20 @@ test("열쇠 · 대화방 id 가 없거나 틀리면 만들지 않음 · 토큰�
   const t = createTelegram({ store, approval, settings, token: "999:SECRET-VALUE", chatId: ADMIN, fetchImpl: async () => { throw new Error("connect ECONNREFUSED https://api.telegram.org/bot999:SECRET-VALUE/getUpdates"); } });
   await assert.rejects(() => t.processUpdates(), (e) => !/SECRET-VALUE/.test(e.message));
 });
+
+test("영상 · 썸네일 전송이 끊겨도 승인 버튼은 보낸다 (2026-12-20 실제 사고)", async () => {
+  const { ctx, tg, store, approval, settings, clock } = setup();
+  const doc = await produce(ctx, PLAN);
+  const before = tg.approvals().length;
+  let drops = 0;
+  const flaky = async (url, init) => {
+    if (init.body instanceof FormData) throw new Error("fetch failed");
+    if (/승인|버전/.test(init.body) && /inline_keyboard/.test(init.body) && drops++ === 0) throw new Error("fetch failed"); // 버튼도 첫 번은 끊김
+    return tg.fetchImpl(url, init);
+  };
+  const t = createTelegram({ store, approval, settings, token: "123:TEST-TOKEN", chatId: ADMIN, fetchImpl: flaky, logger: ctx.logger, now: clock.now });
+  const files = [{ role: "video", path: __filename }, { role: "cover", path: __filename }];
+  await t.notifier.notify("ready", { ...doc, render: { ...doc.render, files } });
+  assert.equal(tg.approvals().length, before + 1);
+  assert.equal(drops, 2);
+});
