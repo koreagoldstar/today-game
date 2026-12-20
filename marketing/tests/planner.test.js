@@ -148,3 +148,24 @@ test("검수 불합격 뒤 다시 만들다 녹화본이 없어 끝난 것도 7�
   const by = Object.fromEntries((await scoreGames(c, { now: NOW, runner: "pc" })).map((g) => [g.id, g]));
   assert.deepEqual(by.reaction.reasons, ["최근 7일 안 검수 실패"]);
 });
+
+test("미리 만들기: 빈 날만 채움 · 앞날 것은 승인 대기 상한에 안 셈 · 기한은 올릴 날부터", () => {
+  const { emptyDays } = require("../core/planner");
+  const { isExpired } = require("../core/state");
+  const s = validate(merge(DEFAULTS, {}));
+  const doc = (dateKey, status, over = {}) => ({ dateKey, slot: "feed", status, plan: { forDay: dateKey }, ...over });
+  const list = [
+    doc("2026-11-10", "READY_FOR_APPROVAL"),
+    doc("2026-11-08", "SCHEDULED", { scheduledAt: "2026-11-11T10:00:00.000Z" }), // 밀려서 11일에 예약
+    doc("2026-11-12", "REJECTED"),
+    doc("2026-11-13", "FAILED"),
+    doc("2026-11-14", "READY_FOR_APPROVAL"),
+    doc("2026-11-15", "READY_FOR_APPROVAL"),
+  ];
+  assert.deepEqual(emptyDays(list, NOW, 7), ["2026-11-12", "2026-11-13", "2026-11-16"]);
+  assert.equal(produceGate(list, s, "2026-11-09").ok, true, "앞날 대기 3개가 오늘 제작을 막지 않음");
+  assert.equal(produceGate(list, s, "2026-11-11").ok, false, "그날 예약된 것이 있으면 또 안 만듦");
+  const early = doc("2026-11-15", "READY_FOR_APPROVAL", { readyAt: "2026-11-09T00:00:00Z" });
+  assert.equal(isExpired(early, Date.parse("2026-11-15T10:00:00+09:00"), 72), false);
+  assert.equal(isExpired(early, Date.parse("2026-11-18T01:00:00+09:00"), 72), true);
+});

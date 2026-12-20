@@ -33,7 +33,7 @@ try {
   }
   $env:MKT_MEDIA = "local"
   $env:MKT_RENDER = "gpu"
-  $extra = if ($Cmd -eq "produce") { "--ahead" } else { "" } # 켜져 있을 때 내일 피드도 미리
+  $extra = ""
   & cmd /c "cd /d `"$mk`" && node run.js $Cmd $extra >> `"$log`" 2>&1"
   $code = $LASTEXITCODE
   Log "끝 (코드 $code)"
