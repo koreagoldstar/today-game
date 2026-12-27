@@ -9,6 +9,7 @@
  *   node marketing/run.js status                             최근 콘텐츠 상태
  *   node marketing/run.js channels                           채널별 연결 상태 (mock · live)
  *   node marketing/run.js weekly [--monday YYYY-MM-DD]       주간 요약 (보통은 publish 가 월요일에 자동으로)
+ *   node marketing/run.js tg-webhook [on|off]              텔레그램 버튼을 사이트가 바로 받기 (끄면 10분마다 확인 — 신호를 놓침)
  *   node marketing/run.js resend <id>                      승인 요청 메시지 다시 보내기
  *   node marketing/run.js ahead [--days 7]                  앞으로 며칠치 릴스를 미리 만들어 승인 요청 (PC 가 켜질 때 자동)
  *   node marketing/run.js plan                              앞으로 7일 영상 계획 (주제 · 제목 · 도입부 · 검색어)
@@ -133,6 +134,16 @@ async function produceAhead(ctx, days) {
     if (made.stop) break;
   }
   return results;
+}
+
+/** 텔레그램 버튼을 누르는 즉시 사이트가 받게 (켜기 · 끄기 · 상태) */
+async function runTgWebhook() {
+  const { telegram } = await setup();
+  if (!telegram) throw new Error("텔레그램이 연결되지 않았습니다.");
+  if (argv[1] === "on") await telegram.setWebhook(`${require("./core/links").SITE}/api/mkt-admin`);
+  if (argv[1] === "off") await telegram.setWebhook(null);
+  const i = await telegram.webhookInfo();
+  console.log(`웹훅 ${i.url ? "켜짐" : "꺼짐"} · 밀린 신호 ${i.pending_update_count}${i.last_error_message ? ` · 마지막 오류 ${new Date(i.last_error_date * 1000).toISOString()} ${i.last_error_message}` : ""}`);
 }
 
 /** 승인 요청 메시지 다시 보내기 (전송이 끊겼을 때) */
@@ -307,7 +318,7 @@ async function runPlan() {
   console.log(upcomingText(await upcoming({ store, settings: await loadSettings(store) })));
 }
 
-const COMMANDS = { plan: runPlan, resend: runResend, ahead: runAhead, approve: runApprove, weekly: runWeekly, analyze: runAnalyze, "threads-connect": runThreadsConnect, channels: runChannels, produce: runProduce, publish: runPublish, redo: runRedo, status: runStatus, "ig-connect": runIgConnect, "ig-status": runIgStatus };
+const COMMANDS = { plan: runPlan, resend: runResend, "tg-webhook": runTgWebhook, ahead: runAhead, approve: runApprove, weekly: runWeekly, analyze: runAnalyze, "threads-connect": runThreadsConnect, channels: runChannels, produce: runProduce, publish: runPublish, redo: runRedo, status: runStatus, "ig-connect": runIgConnect, "ig-status": runIgStatus };
 if (!COMMANDS[cmd]) {
   console.error(`명령: ${Object.keys(COMMANDS).join(" | ")}`);
   process.exit(2);

@@ -6,6 +6,7 @@
  */
 const { createStore } = require("../marketing/core/store");
 const { createAdmin } = require("../marketing/core/admin");
+const { receive, HEADER } = require("../marketing/approval/webhook");
 
 function clientIp(req) {
   const xf = String((req.headers && req.headers["x-forwarded-for"]) || "");
@@ -32,6 +33,13 @@ module.exports = async function handler(req, res) {
     if (!admin) admin = createAdmin({ store: createStore() });
   } catch (e) {
     res.status(503).json({ ok: false, error: "저장소가 설정되지 않았습니다." });
+    return;
+  }
+  // 텔레그램 웹훅 — 함수 개수 한도(12개) 때문에 이 파일이 같이 받는다
+  const secret = req.headers && req.headers[HEADER];
+  if (secret && req.method === "POST") {
+    const r = await receive(createStore(), secret, parseBody(req));
+    res.status(r.status).json(r.body);
     return;
   }
   const out = await admin.handle({ method: req.method, query: req.query || {}, body: parseBody(req), headers: req.headers || {}, ip: clientIp(req) });

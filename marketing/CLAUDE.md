@@ -67,7 +67,7 @@ core/ sources/ renderers/ templates/ channels/ copy/ profiles/ docs/ tests/
 - **녹화는 5개 게임 모두 이 PC(GPU)** — 실제 GitHub 러너는 2배 캡처가 초당 10.6장이라 기준 미달. Actions 는 재고로 편집 · 게시만. 재고 채우기: `node marketing/pc/record-stock.js` (이미 게시한 · 홍보 제외 게임은 건너뜀). **자동 실행(2026-11-18 관리자 "컴퓨터 켰을 때마다 알아서"):** 녹화 전용 사본 `D:\프로젝트\todaygame-stock`(detached worktree · `.stock-recorder` 표시 · 자기 `marketing/.env.local`)에서 작업 스케줄러 `TodayGame-Promo-Clips` 가 로그온 3분 뒤 · 6시간마다 `pc/stock-run.ps1` 실행 → origin/master 로 맞추고 녹화. 기록 `marketing/out/stock-log.txt`. 이 작업 폴더에서 녹화하면 게임 지문이 운영과 달라질 수 있음.
 - 게임 지문(`core/clips.js gameHash`)은 텍스트 파일 줄바꿈을 LF 로 맞춰 계산 — 안 그러면 윈도 PC 와 리눅스 러너 값이 달라 재고를 못 씀.
 - 열쇠: GitHub Secrets 5개 (`UPSTASH_REDIS_REST_URL/TOKEN` · `TG_BOT_TOKEN` · `TG_ADMIN_CHAT_ID` · `BLOB_READ_WRITE_TOKEN`) + 이 PC `marketing/.env.local`. Blob 저장소 `todaygame-mkt-media`(iad1). **Vercel CLI 로 저장소를 만들면 원래 폴더 `.env.local` 에 사이트 Redis 열쇠를 넣으니 지울 것**.
-- 텔레그램은 폴링(getUpdates) — 웹훅을 켜면 getUpdates 가 멈춘다. 웹훅으로 바꿀 때 publish 쪽 폴링을 끌 것.
+- 텔레그램은 **웹훅** (2026-12-27, `approval/webhook.js` ← `api/mkt-admin.js`): 텔레그램이 버튼 신호를 150초만 보관해 10분 폴링으로는 승인이 사라졌다. 웹훅이 줄(`tg:queue`)에 넣고 publish 가 10분 안에 처리. 상태 `run.js tg-webhook`, 켜기 `on`. 봇 열쇠를 바꾸면 다시 `on`.
 - 랭킹은 **지난주** 기록 (월요일 게시). 점수 표시는 사이트 `js/rankable.js formatScore` 를 vm 으로 그대로 씀 — 단위를 직접 만들지 말 것.
 - 운세 · 챌린지 스토리는 `plan.validDay` — 그날만 게시, 날이 지나면 EXPIRED. 퀴즈 정답은 이미지 · 캡션이 아니라 첫 댓글.
 - 신작 감지는 첫 실행 때 기준 목록만 저장 (`seen:games`). 기준을 지우면 다음 실행이 다시 기준만 만든다 (기존 게임 전부 신작 아님).
