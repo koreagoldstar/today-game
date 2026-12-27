@@ -9,6 +9,8 @@
  */
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
+const { QUEUE, sha } = require("./webhook");
 const { KO } = require("../core/state");
 
 const ACT = { ok: "승인", no: "반려", cp: "문구 다시 만들기", re: "다시 제작", x: "게시 취소", ch: "채널" };
@@ -200,7 +202,9 @@ function createTelegram({ store, approval, settings, token, chatId, fetchImpl, l
     // 저장한 offset 을 넘기지 않는다: 업데이트가 며칠 없으면 텔레그램이 번호를 낮은 값부터 새로 매기는데,
     // 옛 offset 을 넘기면 그보다 작은 새 업데이트(승인 버튼)를 받기도 전에 버린다 (2026-12-04 실제로 승인이 사라짐).
     // 쌓인 것을 다 받고 → 번호별로 한 번만 처리 → 마지막 번호+1 로 확인(지움).
-    const updates = await tg.call("getUpdates", { timeout: 0, allowed_updates: ["message", "callback_query"] });
+    // 웹훅이 켜져 있으면 api/mkt-admin 이 쌓아 둔 줄에서 읽는다 (웹훅 중에는 getUpdates 가 안 됨)
+    const hook = await store.getJson("tg:webhook");
+    const updates = hook ? ((await store.run("LRANGE", QUEUE, 0, -1)) || []).map(store.parse).reverse() : await tg.call("getUpdates", { timeout: 0, allowed_updates: ["message", "callback_query"] });
     const done = { callbacks: 0, messages: 0, ignored: 0 };
     for (const u of updates) {
       if (!(await store.setJson(`tg:u:${u.update_id}`, 1, { nx: true, ex: 3 * 86400 }))) continue;
@@ -221,11 +225,32 @@ function createTelegram({ store, approval, settings, token, chatId, fetchImpl, l
       }
     }
     // 처리한 것까지 확인 — 받은 번호 중 가장 큰 것 기준 (번호가 새로 매겨져도 이번에 받은 것만 지움)
-    if (updates.length) await tg.call("getUpdates", { offset: Math.max(...updates.map((u) => u.update_id)) + 1, limit: 1, timeout: 0 });
+    if (hook) {
+      if (updates.length) await store.run("LTRIM", QUEUE, 0, -(updates.length + 1)); // 처리한 오래된 것만 — 그사이 온 것은 앞에 남음
+    } else if (updates.length) await tg.call("getUpdates", { offset: Math.max(...updates.map((u) => u.update_id)) + 1, limit: 1, timeout: 0 });
     return done;
   }
 
-  return { notifier, processUpdates, requestApproval, keyboard, approvalText };
+  /** 웹훅 켜기 · 끄기 (run.js tg-webhook) */
+  async function setWebhook(url) {
+    const old = await store.getJson("tg:webhook");
+    if (!url) {
+      await tg.call("deleteWebhook", { drop_pending_updates: false });
+      await store.run("DEL", "tg:webhook");
+      return;
+    }
+    const secret = crypto.randomBytes(32).toString("hex");
+    await store.setJson("tg:webhook", { hash: sha(secret), chat });
+    try {
+      await tg.call("setWebhook", { url, secret_token: secret, allowed_updates: ["message", "callback_query"], drop_pending_updates: false });
+    } catch (e) {
+      if (old) await store.setJson("tg:webhook", old);
+      else await store.run("DEL", "tg:webhook");
+      throw e;
+    }
+  }
+
+  return { notifier, processUpdates, requestApproval, setWebhook, webhookInfo: () => tg.call("getWebhookInfo"), keyboard, approvalText };
 }
 
 /** 열쇠가 없을 때: 콘솔에만 알림 (공개 저장소 로그라 문구 · 주소는 찍지 않음) */

@@ -219,3 +219,25 @@ test("영상 · 썸네일 전송이 끊겨도 승인 버튼은 보낸다 (2026-1
   assert.equal(tg.approvals().length, before + 1);
   assert.equal(drops, 2);
 });
+
+test("웹훅: 누르는 즉시 받아 두고 다음 실행이 처리 (텔레그램은 버튼 신호를 150초만 보관 — 2026-12-27 실제 사고)", async () => {
+  const { receive, QUEUE } = require("../approval/webhook");
+  const { ctx, tg, telegram, store } = setup();
+  const doc = await produce(ctx, PLAN);
+  assert.equal((await receive(store, "아무거나", {})).status, 403, "켜기 전에는 아무도 못 넣음");
+  await telegram.setWebhook("https://www.todaygame.co.kr/api/mkt-admin");
+  const { secret_token: secret } = tg.calls.find((c) => c.method === "setWebhook").params;
+  const update = (id, data, chat = ADMIN) => ({ update_id: id, callback_query: { id: `h${id}`, from: { username: "admin" }, data, message: { message_id: 1, chat: { id: chat } } } });
+  const ok = tg.button(tg.lastApproval(), "ok|");
+  assert.equal((await receive(store, "틀린 비밀값", update(1, ok))).status, 403);
+  assert.deepEqual((await receive(store, secret, update(2, ok, 999))).body, {}, "다른 대화방은 넣지 않음");
+  assert.deepEqual(await store.run("LRANGE", QUEUE, 0, -1), []);
+  const r = await receive(store, secret, update(3, ok));
+  assert.equal(r.body.method, "answerCallbackQuery");
+  await receive(store, secret, update(3, ok)); // 텔레그램이 같은 것을 다시 보냄
+  const polls = tg.calls.filter((c) => c.method === "getUpdates").length;
+  assert.equal((await telegram.processUpdates()).callbacks, 1);
+  assert.equal(tg.calls.filter((c) => c.method === "getUpdates").length, polls, "웹훅 중에는 getUpdates 를 안 부름");
+  assert.equal((await store.getContent(doc.id)).status, "SCHEDULED");
+  assert.deepEqual(await store.run("LRANGE", QUEUE, 0, -1), []);
+});
