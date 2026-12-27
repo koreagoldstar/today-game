@@ -99,6 +99,12 @@
       .tduel-link{background:#fff;color:#3a2a44;border:1px solid #e6d6c4 !important;box-shadow:0 3px 0 #e6d6c4}
       .tduel-name{display:block;width:100%;margin:0 0 8px;padding:10px 12px;border:1px solid #e6d6c4;border-radius:10px;font:inherit;font-family:"Noto Sans KR",sans-serif;font-size:15px;text-align:center;box-sizing:border-box}
       .tduel-msg{min-height:1.2em;margin:8px 0 0 !important}
+      .tduel-nav{display:flex;gap:8px;margin-top:10px}
+      .tduel-card .tduel-nav>*{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:46px;margin:0;padding:6px 8px;box-sizing:border-box;border:0;border-radius:12px;font:inherit;font-size:16.5px;line-height:1.2;color:#fff;text-decoration:none;cursor:pointer}
+      .tduel-card .tduel-again{background:#ff6b9d;box-shadow:0 3px 0 #d93f74}
+      .tduel-card .tduel-home{background:#7a5af0;box-shadow:0 3px 0 #5a3fc4}
+      .tduel-scroll{overflow-y:auto !important;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;justify-content:safe center !important}
+      .tduel-pan,.tduel-pan *{touch-action:pan-y !important}
       .tduel-invite{display:inline-flex;align-items:center;gap:6px;margin:12px auto 0;padding:9px 16px;border:1.5px solid #ffb547;border-radius:999px;background:#fff8e8;color:#5a3a1a;font-family:"Jua","Noto Sans KR",sans-serif;font-size:15px;cursor:pointer;box-shadow:0 3px 0 #f0d39c}
       .tduel-invite-wrap{text-align:center}
       .tduel-banner{position:fixed;left:50%;top:max(10px,env(safe-area-inset-top));transform:translateX(-50%);z-index:9000;width:min(92vw,420px);padding:12px 40px 12px 14px;border-radius:16px;background:#2b2433;color:#fff;font-family:"Noto Sans KR",system-ui,sans-serif;font-size:14px;line-height:1.5;box-shadow:0 10px 30px rgba(0,0,0,.3);text-align:left;box-sizing:border-box;animation:tduel-in .35s ease}
@@ -271,6 +277,44 @@
     return null;
   }
 
+  const shown = (el) =>
+    el.getClientRects().length > 0 && (!el.checkVisibility || el.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+
+  /** 결과 창 (화면을 덮는 가장 가까운 상자) */
+  function shellOf(parent) {
+    for (let el = parent; el && el !== document.body; el = el.parentElement) {
+      if (el.matches(".overlay") || /absolute|fixed/.test(getComputedStyle(el).position)) return el;
+    }
+    return parent;
+  }
+
+  /** 랭킹 칸과 카드가 붙어 길어진 창을 손가락으로 끝까지 밀 수 있게 */
+  function letScroll(shell) {
+    shell.classList.add("tduel-pan");
+    const scrolls = (el) => /auto|scroll/.test(getComputedStyle(el).overflowY);
+    for (let el = document.getElementById("tduel-card"); el && el !== shell.parentElement; el = el.parentElement) if (scrolls(el)) return;
+    shell.classList.add("tduel-scroll");
+  }
+
+  /** 카카오 버튼 바로 아래: 다시 하기(게임이 가진 버튼을 대신 누름) · 홈으로 */
+  function addNav(card, shell) {
+    const mine = [...shell.querySelectorAll("button")].filter((b) => !b.disabled && !b.closest(".tduel-card, #today-rank-form") && shown(b));
+    const find = (re) => mine.find((b) => re.test(`${b.textContent} ${b.id}`));
+    const own = find(/다시|한 ?번 ?더|한 ?판 ?더|재도전|retry|again|restart/i) || find(/계속|다음|새 |next|continue/i);
+    const nav = document.createElement("div");
+    nav.className = "tduel-nav";
+    nav.innerHTML = `<button type="button" class="tduel-again"></button><a class="tduel-home" href="/">홈으로</a>`;
+    const again = nav.firstChild;
+    const text = own ? own.textContent.replace(/\s+/g, " ").trim() : "";
+    again.textContent = text && text.length <= 9 ? text : "다시 하기";
+    again.addEventListener("click", () => {
+      if (own) own.click();
+      // 게임 버튼이 없거나 대신 눌러도 창이 그대로면 처음부터 새로 연다
+      setTimeout(() => card.isConnected && shown(card) && location.reload(), own ? 900 : 0);
+    });
+    card.appendChild(nav);
+  }
+
   function renderCard(parent) {
     ensureStyles();
     const old = document.getElementById("tduel-card");
@@ -293,6 +337,9 @@
     if (form && form.parentElement === parent && form.nextSibling) parent.insertBefore(card, form.nextSibling);
     else parent.appendChild(card);
     wire(card, true);
+    const shell = shellOf(parent);
+    addNav(card, shell);
+    letScroll(shell);
   }
 
   function report(score, opts = {}) {

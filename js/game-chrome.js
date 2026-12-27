@@ -311,7 +311,7 @@
   function loadDuel() {
     if (!isGamePage() || window.TodayDuel || document.querySelector('script[data-today-duel="1"]')) return;
     const s = document.createElement("script");
-    s.src = "/js/duel.js?v=1";
+    s.src = "/js/duel.js?v=2";
     s.async = true;
     s.setAttribute("data-today-duel", "1");
     document.head.appendChild(s);

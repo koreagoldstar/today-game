@@ -353,10 +353,11 @@
   function checkDanger(dt) {
     let above = false;
     for (const f of fruits) {
-      if (f.y - f.radius < DANGER_Y && (f.resting || Math.hypot(f.vx, f.vy) < 25)) {
-        above = true;
-        break;
-      }
+      // 눌려 있는 과일은 vx · vy 가 중력으로 계속 커져서, 실제로 움직인 거리로 멈췄는지 본다
+      const moved = Math.hypot(f.x - f.seenX, f.y - f.seenY);
+      f.seenX = f.x;
+      f.seenY = f.y;
+      if (f.y - f.radius < DANGER_Y && moved < 25 * dt) above = true;
     }
     if (above) {
       dangerTimer += dt;
@@ -621,7 +622,7 @@
 
     const startBtn = document.getElementById("start-btn");
     const retryBtn = document.getElementById("retry-btn");
-    const nextBtn = document.getElementById("next-btn");
+    const continueBtn = document.getElementById("continue-btn");
 
     if (startBtn) {
       startBtn.addEventListener("click", () => {
@@ -645,9 +646,9 @@
       });
     }
 
-    if (nextBtn) {
-      nextBtn.addEventListener("click", () => {
-        resetGame();
+    // 수박을 만든 뒤 그릇 그대로 이어서 하기
+    if (continueBtn) {
+      continueBtn.addEventListener("click", () => {
         state = "play";
         showOverlay(null);
         last = performance.now();
