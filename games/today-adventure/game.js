@@ -141,6 +141,7 @@
     if (old && me.level > old.level) levelUp(old);
     (r.got || []).forEach((g) => toast(`<i>${ic("rank")}</i>칭호 「${esc(g.title)}」 획득 · +${num(g.gold)}골드`));
     if (me.season && !popups.some((p) => p.opt.season)) seasonGift(me.season);
+    store("look", JSON.stringify([Object.fromEntries([0, 1, 2, 3, 4].filter((i) => me.equip && me.equip[i]).map((i) => [i, 1])), me.decor, me.job || 0]));
     if (STAGE.scene) { STAGE.setHero(me.equip, me.decor, me.job); if (!battle) stand(); }
     render();
   }
@@ -462,12 +463,13 @@
     const html = () => {
       const J = B.jobs[on], same = !first && on === job();
       return `<h2>${first ? "어떤 모험가가 될까요?" : "전직하기"}</h2><div class="jobs">${B.jobs.map((j, i) => `<button type="button" class="job ${i === on ? "on" : ""}" data-do="see" data-j="${i}" aria-pressed="${i === on}">${SPR.heroTag(gear, "", i)}<b>${j.name}</b></button>`).join("")}</div>
-        <p>${J.short}</p><p class="goldt">${J.tags.join(" · ")}</p><div class="job-sk">${J.skills.map((s) => `<span><i>${ic(s.id)}</i>${s.name}</span>`).join("")}</div>
+        <p>${J.short}</p><p class="goldt">${J.tags.join(" · ")}</p><div class="job-sk">${J.skills.map((s) => `<span><i>${ic(s.id)}</i>${s.name}</span>`).join("")}</div><button type="button" class="btn dim sm" style="margin-top:8px" data-do="book">스킬 설명 보기</button>
         <div class="btns">${first ? "" : '<button class="btn dim" data-do="close">그만두기</button>'}<button class="btn gold" data-do="ok" ${same ? "disabled" : ""}>${same ? "지금 직업이에요" : first ? `${J.name}로 시작하기` : `${J.name}로 전직하기`}</button></div><p class="muted" style="margin-top:9px;font-size:13px">${first ? "마을의 길드 안내원 세라에게 가면 언제든 바꿀 수 있어요." : "레벨 · 장비 · 골드 · 스킬 레벨은 그대로 이어져요. 언제든 무료예요."}</p>`;
     };
     const p = { must: first ? 1 : 0 };
     return new Promise((done) => modal(html(), {
       see: (b) => { on = +b.dataset.j; popups[0].html = html(); nextPopup(); },
+      book: () => { const me_ = popups.shift(); skillBook(on, () => { popups.unshift(me_); nextPopup(); }); nextPopup(); },
       ok: async () => { if (!(await act("job", { job: on }))) return; sound("level"); closeModal(); if (!first) { STAGE.levelUp(); toast(`<i>${ic("power")}</i>${B.jobs[on].name}가 되었어요!`); } done(); },
     }, p));
   }
@@ -644,6 +646,24 @@
   }
   const statGrid = (c) => `<div class="stats6"><div><span>전투력</span>${num(c.power)}</div>${Object.keys(STAT).map((k) => `<div><span>${STAT[k]}</span>${statText(k, c[k])}</div>`).join("")}</div>`;
 
+  // 스킬
+  /** 스킬 하나가 그 레벨에서 하는 일을 숫자로 */
+  function power(s, i, n) {
+    const v = s.mul + s.mulUp * (n - 1), p = Math.round(v / 10) + "%";
+    if (i === 3) return `치명타 확률 +${p}`;
+    if (i === 2) return s.way === "dodge" ? `공격을 ${p} 확률로 피함` : s.way === "barrier" ? `최대 체력의 ${p}만큼 대신 맞음` : `받는 피해 ${p} 줄임`;
+    return `${s.all ? "모든 적" : "적 하나"}에게 피해 ${p}${s.hits > 1 ? ` × ${s.hits}번` : ""}`;
+  }
+  /** 스킬 설명 창: 직업을 바꿔 가며 모두 볼 수 있다 */
+  function skillBook(j = job(), back) {
+    const html = () => `<h2>스킬 설명</h2><div class="wrap" style="justify-content:center;margin-bottom:8px">${B.jobs.map((q, i) => `<button type="button" class="chip ${i === j ? "on" : ""}" data-do="see" data-j="${i}" aria-pressed="${i === j}">${q.name}</button>`).join("")}</div>
+      <p class="muted" style="font-size:13px">피해 100%는 기본 공격 한 번과 같아요. 스킬 레벨은 전직해도 그대로 이어져요.</p>
+      <div class="book">${B.jobs[j].skills.map((s, i) => { const n = me.skills[i] || 0, more = [i === 2 && s.way === "dodge" && `공격 속도 +${B.fight.dodgeHaste - 100}%`, s.heal && `최대 체력의 ${s.heal / 10}% 회복`, s.stun && `적을 ${s.stun / 10}초 멈춤`, s.dur && `${s.dur / 10}초 동안`].filter(Boolean);
+        return `<div class="li"><i class="${n ? "" : "no"}">${ic(s.id)}</i><div><b>${s.name}</b> <em>${n ? `Lv.${n}` : `레벨 ${s.minLevel}에 배움`}</em><small>${s.desc}</small><small class="now">${power(s, i, n || 1)}${more.length ? " · " + more.join(" · ") : ""}</small>${n && n < B.skill.maxLevel ? `<small>다음 레벨: ${power(s, i, n + 1)}</small>` : ""}<small>다시 쓰기 ${s.cd / 10}초 · 마나 ${s.mp}</small></div></div>`; }).join("")}</div>
+      <div class="btns"><button class="btn gold" data-do="close">닫기</button></div>`;
+    modal(html(), { see: (b) => { j = +b.dataset.j; popups[0].html = html(); nextPopup(); }, ...(back && { close: () => { closeModal(); back(); } }) });
+  }
+
   // 캐릭터
   const canSkill = (i) => { const n = me.skills[i]; return n > 0 && n < B.skill.maxLevel && me.level >= n * B.skill.levelStep && me.gold >= B.skillCost[n]; };
   let cos = null;
@@ -655,8 +675,8 @@
     const has = (k) => (cos || []).filter((c) => c[0] === k).map((c) => c[1]);
     const pick = (kind, names, now) => { const l = has(kind); return l.length ? `<div class="wrap" style="margin-bottom:9px"><button type="button" class="chip ${now ? "" : "on"}" data-wear="${kind}">없음</button>${l.map((c) => `<button type="button" class="chip ${now === c ? "on" : ""}" data-wear="${kind}" data-code="${esc(c)}">${esc(names ? names[c] || c : c)}</button>`).join("")}</div>` : '<p class="muted" style="margin-bottom:9px">아직 없어요. 업적과 주간 시즌에서 얻어요.</p>'; };
     p.innerHTML = `<div class="card" style="text-align:center">${me.title ? `<p class="goldt">${esc(me.title)}</p>` : ""}<div class="row" style="justify-content:center;font-size:20px">${esc(me.name)} <button type="button" class="chip" data-rename>이름 바꾸기</button></div><div class="pose live" style="margin:6px 0">${heroArt(me)}</div>${statGrid(me)}</div>
-      <div class="card"><h3>${B.jobs[job()].name} 스킬</h3><p class="muted" style="margin-bottom:6px">골드로 ${B.skill.maxLevel}레벨까지 키울 수 있어요. 내 레벨이 ${B.skill.levelStep} 오를 때마다 다음 단계가 열리고, 전직해도 이어져요.</p>${kit().map((s, i) => { const n = me.skills[i], need = n * B.skill.levelStep, max = n >= B.skill.maxLevel; const mul = i === 3 ? `치명타 +${((s.mul + s.mulUp * Math.max(0, n - 1)) / 10).toFixed(0)}%` : i === 2 ? `피해 ${((s.mul + s.mulUp * Math.max(0, n - 1)) / 10).toFixed(0)}% 줄임` : `피해 ${((s.mul + s.mulUp * Math.max(0, n - 1)) / 10).toFixed(0)}%`;
-        return `<div class="li ${n ? "" : "no"}"><i>${ic(s.id)}</i><div>${s.name} ${n ? `Lv.${n}` : ""}<small>${s.desc}</small><small>${mul} · 다시 쓰기 ${s.cd / 10}초 · 마나 ${s.mp}</small></div>${n ? `<button type="button" class="btn sm ${canSkill(i) ? "gold" : "dim"}" data-skill="${i}" ${canSkill(i) ? "" : "disabled"}>${max ? "최고" : me.level < need ? `Lv.${need} 필요` : `${short(B.skillCost[n])}골드`}</button>` : `<span class="muted" style="font-size:13px">Lv.${s.minLevel}에 배움</span>`}</div>`; }).join("")}</div>
+      <div class="card"><h3>${B.jobs[job()].name} 스킬</h3><p class="muted" style="margin-bottom:6px">골드로 ${B.skill.maxLevel}레벨까지 키울 수 있어요. 내 레벨이 ${B.skill.levelStep} 오를 때마다 다음 단계가 열리고, 전직해도 이어져요.</p><button type="button" class="btn dim sm" style="margin:0 0 8px" data-book>스킬 설명 보기</button>${kit().map((s, i) => { const n = me.skills[i], need = n * B.skill.levelStep, max = n >= B.skill.maxLevel; 
+        return `<div class="li ${n ? "" : "no"}"><i>${ic(s.id)}</i><div>${s.name} ${n ? `Lv.${n}` : ""}<small>${s.desc}</small><small>${power(s, i, n || 1)} · 다시 쓰기 ${s.cd / 10}초 · 마나 ${s.mp}</small></div>${n ? `<button type="button" class="btn sm ${canSkill(i) ? "gold" : "dim"}" data-skill="${i}" ${canSkill(i) ? "" : "disabled"}>${max ? "최고" : me.level < need ? `Lv.${need} 필요` : `${short(B.skillCost[n])}골드`}</button>` : `<span class="muted" style="font-size:13px">Lv.${s.minLevel}에 배움</span>`}</div>`; }).join("")}</div>
       <div class="card"><h3>칭호</h3>${pick("title", null, me.title)}<h3>프로필 테두리</h3>${pick("frame", FRAME, me.frame)}<h3>캐릭터 장식</h3>${pick("decor", DECO, me.decor)}</div>
       <div class="card"><h3>업적</h3>${B.achievements.map((a) => { const done = has("title").includes(a.title), v = stat[a.stat]; return `<div class="li ${done ? "" : "no"}"><i>${ic(done ? "rank" : "lock")}</i><div>${a.name}<small>칭호 「${a.title}」 · 골드 ${num(a.gold)}${!done && v != null ? ` · ${num(Math.min(v, a.n))}/${num(a.n)}` : ""}</small></div></div>`; }).join("")}</div>
       <div class="card"><h3>계정</h3><p>${me.anon ? "지금은 로그인 없이 쓰는 <b class='goldt' style='font-weight:400'>게스트 계정</b>이에요. 브라우저 기록을 지우거나 기기를 바꾸면 캐릭터를 다시 찾을 수 없어요." : "연결된 계정으로 플레이 중이에요."}</p><button type="button" class="btn dim wide" style="margin-top:9px" disabled>계정 연결 · 준비 중</button></div>`;
@@ -685,12 +705,15 @@
     else if ("kind" in d) { view.kind = d.kind; ranks = null; drawPanel(); }
     else if ("more" in d) { b.disabled = true; loadRank(ranks.rows.length); }
     else if ("peek" in d) peek(d.peek);
+    else if ("book" in d) skillBook();
     else if ("skill" in d) { if (await act("skill", { i: +d.skill })) sound("ok"); }
     else if ("wear" in d) await act("wear", { kind: d.wear, code: d.code || null });
     else if ("rename" in d) renameBox();
   });
 
-  const skillRow = (lv, key = "s") => kit().map((s, i) => `<button type="button" class="sk ${lv[i] ? "" : "off"}" data-${key}="${i}" aria-label="${s.name}${lv[i] ? "" : ` (레벨 ${s.minLevel}에 배움)`}"><span class="d">${ic(s.id)}<u>${lv[i] ? "" : "Lv" + s.minLevel}</u></span>${s.name.split(" ").pop()} <span class="kbd">${i + 1}</span></button>`).join("");
+  /** 처음 네 개는 늘 보이고, 나중 것은 배운 뒤에만 윗줄에 나온다. key s: 던전 (번호 4 · 5 는 물약이라 건너뛴다) · k: 사냥터 */
+  const skillRow = (lv, key = "s") => { const b = kit().map((s, i) => skillBtn(s, i, lv, key)), late = b.slice(4).filter((_, i) => lv[i + 4]); return b.slice(0, 4).join("") + (late.length ? `<div class="late">${late.join("")}</div>` : ""); };
+  const skillBtn = (s, i, lv, key) => `<button type="button" class="sk ${lv[i] ? "" : "off"}" data-${key}="${key === "s" && i > 3 ? i + 2 : i}" aria-label="${s.name}${lv[i] ? "" : ` (레벨 ${s.minLevel}에 배움)`}"><span class="d">${ic(s.id)}<u>${lv[i] ? "" : "Lv" + s.minLevel}</u></span>${s.name.split(" ").pop()} <span class="kbd">${i > 3 ? i + 3 : i + 1}</span></button>`;
 
   // ───────────────────────── 던전 전투 ─────────────────────────
   async function enter() {
@@ -785,9 +808,12 @@
   STAGE.hp = () => hp;
   STAGE.on("ouch", (id) => {
     if (battle || place !== "field") return;
-    const g = STAGE.scene.sk && STAGE.scene.sk.guard > 0;
+    const k = STAGE.scene.sk, G = kit()[2];
     hurtAt = Date.now();
-    hp = Math.max(autoHunt ? 0.12 : 0, hp - ((((g ? 0.3 : 1) * B.field.hurt) / 100) * B.mobs[id].atk * B.mobs[id].atk) / (B.mobs[id].atk + me.def) / me.hp);
+    let v = ((B.field.hurt / 100) * B.mobs[id].atk * B.mobs[id].atk) / (B.mobs[id].atk + me.def) / me.hp;
+    if (k.guard > 0 && G.way === "barrier") { const a = Math.min(k.shield, v); v -= a; k.shield -= a; if (k.shield <= 0) k.guard = 0; }
+    else if (k.guard > 0 && !G.way) v *= 1 - (G.mul + G.mulUp * (me.skills[2] - 1)) / 1000;
+    hp = Math.max(autoHunt ? 0.12 : 0, hp - v);
     if (hp <= 0) faint();
   });
   setInterval(() => {
@@ -795,6 +821,8 @@
     hp = Math.min(1, hp + (place === "town" ? 0.04 : STAGE.scene.resting ? 0.02 : Date.now() - hurtAt > B.field.calmSec * 1000 ? B.field.rest / 500 : 0)); // 0.2초마다
     $("#h-hp").style.width = hp * 100 + "%"; $("#h-hpt").textContent = `${num(hp * me.hp)} / ${num(me.hp)}`;
   }, 200);
+  STAGE.on("heal", (v) => { hp = Math.min(1, hp + v); });
+  STAGE.on("boom", () => { if (tab === "hunt" && !popups.length) sound("heavy"); });
   STAGE.folk = STORY.folk;
   STAGE.mark = () => (me && told() <= chapter() ? "elder" : null);
   STAGE.on("talk", talk);
@@ -830,10 +858,10 @@
     if (popups.length || !me || $("#game").hidden || !$("#story").hidden) return;
     if (e.key === "Escape" && tab !== "hunt" && !battle) return shutPanel();
     const n = +e.key;
-    if (battle) { if (n >= 1 && n <= 6) cast(n - 1); if (e.code === "KeyA") setAuto(); }
+    if (battle) { if (n >= 1 && n <= 9) cast(n - 1); if (e.code === "KeyA") setAuto(); }
     else if (tab === "hunt" && e.code === "Space" && !document.activeElement.matches(":focus-visible")) { e.preventDefault(); STAGE.attack(); }
     else if (tab === "hunt" && e.code === "KeyQ" && !e.repeat && place === "field") setHunt();
-    else if (tab === "hunt" && place === "field" && n >= 1 && n <= 4 && $(".field-sk")) { if (!e.repeat) fieldSkill(n - 1); }
+    else if (tab === "hunt" && place === "field" && ((n >= 1 && n <= 4) || (n > 6 && me.skills[n - 3])) && $(".field-sk")) { if (!e.repeat) fieldSkill(n > 6 ? n - 3 : n - 1); }
     else if (tab === "hunt" && place === "field" && (n === 5 || n === 6)) { if (!e.repeat) drink(n - 5); }
     else if (!battle && e.code === "KeyM") worldMap();
     else if (n >= 1 && n <= 5) go(["hunt", "dungeon", "bag", "rank", "hero"][n - 1]);
@@ -885,4 +913,6 @@
     btn.textContent = "모험 시작";
   }
   $("#start-btn").addEventListener("click", start);
+  // 첫 화면을 보는 동안 미리 준비한다. 실패해도 시작할 때 다시 받는다
+  setTimeout(() => { let last = null; try { last = JSON.parse(store("look")); } catch (_) { /* 처음 온 사람 */ } SPR.warm(last).catch(() => {}); }, 300);
 })();

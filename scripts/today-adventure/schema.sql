@@ -24,7 +24,7 @@ create table if not exists adventure.characters (
   level int not null default 1 check (level >= 1),
   xp bigint not null default 0 check (xp >= 0),
   gold bigint not null default 0 check (gold >= 0),
-  skills int[] not null default '{1,0,0,0}',
+  skills int[] not null default '{1,0,0,0,0,0,0}',
   atk int not null default 0, def int not null default 0, hp int not null default 0, crit int not null default 0, aspd int not null default 0,
   power int not null default 0,
   floors int not null default 0,          -- 깬 층 수 (0~50)
@@ -42,6 +42,7 @@ create index if not exists characters_level on adventure.characters (level desc,
 create index if not exists characters_floors on adventure.characters (floors desc, floors_at, user_id) where floors > 0;
 
 -- 마을 상점의 물약 (체력 · 마나). 처음 온 사람은 조금 갖고 시작한다
+alter table adventure.characters alter column skills set default '{1,0,0,0,0,0,0}'; -- 스킬 7칸
 alter table adventure.characters add column if not exists potions int[] not null default '{3,1}';
 -- 직업: 0 전사 · 1 궁수 · 2 마법사 (null = 아직 안 고름, 계산은 전사로)
 alter table adventure.characters add column if not exists job int check (job between 0 and 2);
@@ -167,6 +168,9 @@ create or replace function adventure.fail_if(bad boolean, code text) returns voi
 
 -- 능력치 계산은 여기 하나뿐이다: 사냥 · 던전 · 랭킹이 모두 이 결과를 쓴다
 drop function if exists adventure.calc(jsonb, int, int[], bigint, bigint, bigint, bigint, bigint);
+-- 레벨이 되면 스킬이 저절로 열린다 (빈칸은 0 으로 채워 늘 7칸)
+create or replace function adventure.learn(c jsonb, sk int[], lv int) returns int[] language sql immutable as $$
+  select array_agg(case when coalesce(sk[g], 0) = 0 and lv >= (c->'jobs'->0->'skills'->(g-1)->>'minLevel')::int then 1 else coalesce(sk[g], 0) end order by g) from generate_series(1, jsonb_array_length(c->'jobs'->0->'skills')) g $$;
 create or replace function adventure.calc(c jsonb, jb int, lv int, sk int[], a bigint, d bigint, h bigint, cr bigint, sp bigint,
   out atk int, out def int, out hp int, out crit int, out aspd int, out power int) language plpgsql immutable as $$
 declare b jsonb := c->'hero'->'base'; p jsonb := c->'hero'->'perLevel'; j jsonb := c->'jobs'->coalesce(jb, 0); q jsonb := j->'stat';
@@ -176,7 +180,7 @@ begin
   hp := ((b->>'hp')::int + (lv-1) * (p->>'hp')::int + h) * (q->>'hp')::int / 100;
   crit := least((c->'hero'->>'critMax')::int, (b->>'crit')::int + (j->>'crit')::int + cr);
   aspd := least((c->'hero'->>'aspdMax')::int, ((b->>'aspd')::int + sp) * (q->>'aspd')::int / 100);
-  power := (atk::bigint * 4 * aspd / 100 * (1000 + crit * 7 / 10) / 1000 + def * 3 + hp / 2 + (sk[1] + sk[2] + sk[3] + sk[4] - 1) * (10 + lv))::int;
+  power := (atk::bigint * 4 * aspd / 100 * (1000 + crit * 7 / 10) / 1000 + def * 3 + hp / 2 + ((select sum(n) from unnest(sk) n)::int - 1) * (10 + lv))::int;
 end $$;
 
 create or replace function adventure.recalc(u uuid) returns void language plpgsql as $$
@@ -309,7 +313,7 @@ begin
   update adventure.characters set gold = gold + p_gold, xp = x, level = lv, level_at = case when lv > ch.level then t else level_at end where user_id = u;
   if lv > ch.level then
     -- 레벨이 되면 스킬이 저절로 열린다
-    update adventure.characters set skills = (select array_agg(case when skills[g] = 0 and lv >= (c->'jobs'->0->'skills'->(g-1)->>'minLevel')::int then 1 else skills[g] end order by g) from generate_series(1,4) g) where user_id = u;
+    update adventure.characters set skills = adventure.learn(c, skills, lv) where user_id = u;
     perform adventure.recalc(u);
   end if;
   select * into q from adventure.season_of(t);
@@ -415,15 +419,17 @@ declare
   hp bigint := (st->>'hp')::int; mp int := (f->>'mpStart')::int; mpmax int := (f->>'mpMax')::int; regen int := (f->>'mpRegen')::int; gap int := (f->>'waveGap')::int;
   crit_dmg int := (c->'hero'->>'critDmg')::int; heavy int := (f->>'heavyMul')::int; every int := (f->>'heavyEvery')::int; ct int := (f->>'chargeTicks')::int; stun_t int := (f->>'stunTicks')::int; parry int := (f->>'parryMp')::int;
   maxt int := (c->'dungeon'->>'maxTicks')::int;
-  s_mp int[]; s_cd int[]; s_mul int[]; s_dur int[];
-  cd int[] := '{0,0,0,0}'; guard int := 0; focus int := 0; gauge int := 0; t int := 0; w int := 0; pause int; ip int := 0; ic int := jsonb_array_length(inp); it int; iq int;
-  mhp bigint[]; matk bigint[]; mdef int[]; mspd int[]; mboss boolean[]; mg int[]; mn int[]; mch int[]; mst int[]; cnt int; i int; g int; v bigint; mul int; ws jsonb := fl->'waves'; targets int[];
+  s_mp int[]; s_cd int[]; s_mul int[]; s_dur int[]; s_hits int[]; s_all int[]; s_heal int[]; s_stun int[]; way text; shield bigint := 0; ab bigint; rep int; haste int := (f->>'dodgeHaste')::int;
+  cd int[] := '{0,0,0,0,0,0,0}'; guard int := 0; focus int := 0; gauge int := 0; t int := 0; w int := 0; pause int; ip int := 0; ic int := jsonb_array_length(inp); it int; iq int;
+  mhp bigint[]; matk bigint[]; mdef int[]; mspd int[]; mboss boolean[]; mg int[]; mn int[]; mch int[]; mst int[]; cnt int; i int; k int; g int; v bigint; mul int; ws jsonb := fl->'waves'; targets int[];
   hpmax bigint := (st->>'hp')::int; pot int[] := array[coalesce((st->'pot'->>0)::int, 0), coalesce((st->'pot'->>1)::int, 0)]; pcd int[] := '{0,0}'; ks jsonb := c->'jobs'->coalesce((st->>'job')::int, 0)->'skills';
 begin
   used := '{0,0}';
-  for i in 1..4 loop
+  way := coalesce(ks->2->>'way', '');
+  for i in 1..7 loop
+    s_hits[i] := (ks->(i-1)->>'hits')::int; s_all[i] := (ks->(i-1)->>'all')::int; s_heal[i] := (ks->(i-1)->>'heal')::int; s_stun[i] := (ks->(i-1)->>'stun')::int;
     s_mp[i] := (ks->(i-1)->>'mp')::int * 10; s_cd[i] := (ks->(i-1)->>'cd')::int; s_dur[i] := (ks->(i-1)->>'dur')::int;
-    s_mul[i] := (ks->(i-1)->>'mul')::int + (ks->(i-1)->>'mulUp')::int * (sk[i] - 1);
+    s_mul[i] := (ks->(i-1)->>'mul')::int + (ks->(i-1)->>'mulUp')::int * (coalesce(sk[i], 0) - 1);
   end loop;
   loop
     -- 새 무리
@@ -435,7 +441,7 @@ begin
     end if;
     t := t + 1;
     mp := least(mpmax, mp + regen);
-    for i in 1..4 loop if cd[i] > 0 then cd[i] := cd[i] - 1; end if; end loop;
+    for i in 1..7 loop if cd[i] > 0 then cd[i] := cd[i] - 1; end if; end loop;
     for i in 1..2 loop if pcd[i] > 0 then pcd[i] := pcd[i] - 1; end if; end loop;
     if guard > 0 then guard := guard - 1; end if;
     if focus > 0 then focus := focus - 1; end if;
@@ -446,21 +452,28 @@ begin
     end if;
     if pause > 0 then pause := pause - 1;
     else
-      targets := '{}'; mul := 1000;
-      if iq between 1 and 4 and sk[iq] > 0 and cd[iq] = 0 and mp >= s_mp[iq] then
-        mp := mp - s_mp[iq]; cd[iq] := s_cd[iq]; mul := s_mul[iq];
-        if iq = 1 then for i in 1..cnt loop if mhp[i] > 0 then targets := array[i]; exit; end if; end loop;
-        elsif iq = 2 then for i in 1..cnt loop if mhp[i] > 0 then targets := targets || i; end if; end loop;
-        elsif iq = 3 then guard := s_dur[3];
-        else focus := s_dur[4]; end if;
+      targets := '{}'; mul := 1000; rep := 0;
+      k := case when iq between 1 and 4 then iq when iq between 7 and 9 then iq - 2 else 0 end; -- 5 · 6 은 물약, 7~9 는 나중에 배운 스킬
+      if k > 0 and coalesce(sk[k], 0) > 0 and cd[k] = 0 and mp >= s_mp[k] then
+        mp := mp - s_mp[k]; cd[k] := s_cd[k]; mul := s_mul[k];
+        if k = 3 then guard := s_dur[3]; shield := hpmax * mul / 1000;
+        elsif k = 4 then focus := s_dur[4];
+        else rep := s_hits[k]; end if;
       elsif iq in (5, 6) and pot[iq-4] > 0 and pcd[iq-4] = 0 then
         pot[iq-4] := pot[iq-4] - 1; used[iq-4] := used[iq-4] + 1; pcd[iq-4] := (c->'shop'->>'cd')::int;
         if iq = 5 then hp := least(hpmax, hp + hpmax * (c->'shop'->>'heal')::int / 100); else mp := least(mpmax, mp + (c->'shop'->>'mana')::int); end if;
       end if;
-      -- g = 0: 스킬 · g = 1: 기본 공격
-      for g in 0..1 loop
-        if g = 1 then
-          targets := '{}'; mul := 1000; gauge := gauge + aspd;
+      -- g = 1..rep: 스킬 (여러 번 치는 것은 그만큼) · g = rep + 1: 기본 공격
+      for g in 1..rep + 1 loop
+        targets := '{}';
+        if g <= rep then
+          for i in 1..cnt loop if mhp[i] > 0 then targets := targets || i; exit when s_all[k] = 0; end if; end loop;
+        else
+          if rep > 0 then
+            for i in 1..cnt loop if mhp[i] > 0 then mst[i] := greatest(mst[i], s_stun[k]); end if; end loop;
+            hp := least(hpmax, hp + hpmax * s_heal[k] / 1000);
+          end if;
+          mul := 1000; gauge := gauge + case when guard > 0 and way = 'dodge' then aspd * haste / 100 else aspd end;
           if gauge >= 1000 then
             gauge := gauge - 1000;
             for i in 1..cnt loop if mhp[i] > 0 then targets := array[i]; exit; end if; end loop;
@@ -491,9 +504,18 @@ begin
         if mul > 0 then
           v := matk[i] * matk[i] / (matk[i] + df) * mul / 1000;
           x := x * 48271 % 2147483647; v := v * (900 + x % 201) / 1000;
-          if guard > 0 then v := v * greatest(100, 1000 - s_mul[3]) / 1000; end if;
-          hp := greatest(0, hp - greatest(1, v));
-          if mul > 1000 and guard > 0 then mst[i] := stun_t; mp := least(mpmax, mp + parry); end if;
+          k := guard; -- 맞는 순간에 막고 있었나
+          if guard > 0 and way = 'dodge' then
+            if mul > 1000 then v := 0; else x := x * 48271 % 2147483647; if x % 1000 < s_mul[3] then v := 0; end if; end if;
+          elsif guard > 0 and way = 'barrier' then
+            ab := least(shield, v); shield := shield - ab; v := v - ab;
+            if shield = 0 then guard := 0; end if;
+          else
+            if guard > 0 then v := v * greatest(100, 1000 - s_mul[3]) / 1000; end if;
+            v := greatest(1, v);
+          end if;
+          hp := greatest(0, hp - v);
+          if mul > 1000 and k > 0 then mst[i] := stun_t; mp := least(mpmax, mp + parry); end if;
         end if;
       end loop;
       if hp <= 0 then result := 2; ticks := t; dealt := 1000 - ceil(mhp[1] * 1000.0 / (ws->w->0->>'hp')::bigint)::int; return; end if;
@@ -764,8 +786,8 @@ begin
 
   when 'skill' then
     i := (p->>'i')::int;
-    perform adventure.fail_if(i not between 0 and 3, 'bad_request');
-    n := ch.skills[i+1];
+    perform adventure.fail_if(i not between 0 and 6, 'bad_request');
+    n := coalesce(ch.skills[i+1], 0);
     perform adventure.fail_if(n = 0, 'locked');
     perform adventure.fail_if(n >= (c->'skill'->>'maxLevel')::int, 'max');
     perform adventure.fail_if(ch.level < n * (c->'skill'->>'levelStep')::int, 'locked');

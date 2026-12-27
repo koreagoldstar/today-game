@@ -241,6 +241,54 @@ def i_barrier():
     plate("sh", P, .10, rgb("#7c62cc"), bev=.25, edge=G, mat="metal"); ball("g", (.10, .05, .12), rgb("#c9f4ff"), loc=(0, -.10, .02), mat="glow", seg=14, n=5)
 
 
+# ── 나중에 배우는 스킬 (14 · 24 · 36 레벨) ──
+def glow_(n, P, W, a, b="#ffffff", th=.05, **k): lock(n, P, W, th, rgb(a), rgb(b), out=(0, 90, 0), mat="glow", **k)
+def rays_(x, z, r0, r1, n, c, w=.06, a0=0):
+    for i in range(n): t = math.radians(a0 + 360 * i / n); glow_("ry", [(x + math.cos(t) * r0, .12, z + math.sin(t) * r0), (x + math.cos(t) * r1, .12, z + math.sin(t) * r1)], [w, .004], c, "#fff6cf", .03)
+def i_combo():
+    for a, c in ((20, "#ff9a3c"), (75, "#ffd84a"), (130, "#ff6a5a")):
+        t = math.radians(a); d, q = V(math.cos(t), 0, math.sin(t)), V(-math.sin(t), 0, math.cos(t))
+        glow_("sl", [d * (-.62 + 1.24 * i / 6) + q * (.14 * math.sin(math.pi * i / 6)) + V(0, a * -.001, 0) for i in range(7)], [.005, .05, .085, .10, .085, .05, .005], c, k=2)
+    sword((-.22, -.2, -.26), (0, 42, 0), .74)
+def i_quake():
+    for x, z, h, w, r in ((0, -.30, .92, .17, 0), (-.30, -.30, .62, .13, -20), (.30, -.30, .66, .13, 20), (-.50, -.32, .36, .09, -36), (.50, -.32, .38, .09, 36)):
+        t = math.radians(r); u, q = V(math.sin(t), 0, math.cos(t)), V(math.cos(t), 0, -math.sin(t)); P = [q * -w, q * -w * .8 + u * h * .55, u * h, q * w * .75 + u * h * .6, q * w]
+        plate("rk", [(p.x + x, p.z + z) for p in P], .14, rgb("#b98250"), bev=.3, edge=rgb("#6d4630"), loc=(0, abs(r) * .004, 0))
+    glow_("cr", [(-.62, -.2, -.36), (-.3, -.2, -.30), (-.1, -.2, -.42), (.15, -.2, -.31), (.34, -.2, -.42), (.62, -.2, -.35)], [.01, .05, .06, .06, .05, .01], "#ff9a2c", "#fff0a0", k=1)
+def i_skysword():
+    rays_(0, .02, .20, .66, 10, "#ffd24a", .08, 18)
+    sword((0, -.1, .40), (0, 180, 0), 1.12)
+def i_volley():
+    for r, x, z, c in ((20, -.24, .06, "#7fd8ff"), (48, .0, .0, "#ffe27a"), (76, .10, -.24, "#ff9ad8")):
+        arrow_((x, 0, z), r, .86, c); t = math.radians(90 - r); e = V(x, -.05, z) + V(math.cos(t), 0, math.sin(t)) * .50
+        rays_(e.x, e.z, .02, .20, 4, c, .06)
+def i_breeze():
+    for k in range(3):
+        a0 = k * 2.094; glow_("sw", [(math.cos(a0 + t) * (.60 - t * .13), .1, math.sin(a0 + t) * (.60 - t * .13)) for t in np.linspace(0, 2.3, 9)], [.01, .05, .08, .10, .10, .09, .07, .05, .01], "#4fcf7a", "#e2ffd8", k=2)
+    lock("ht", [(-.17, -.1, .10), (0, -.14, .02), (.17, -.1, .10)], [.12, .10, .12], .10, rgb("#ff7f95"), rgb("#ffd0d8"), mat="metal", out=(0, 9, 0)); lock("ht2", [(0, -.14, .06), (0, -.12, -.22)], [.19, .01], .10, rgb("#ff7f95"), mat="metal", out=(0, 9, 0))
+def i_phoenix():
+    for q in (-1, 1):
+        for a, l, w in ((62, .74, .15), (38, .70, .14), (14, .58, .12)):
+            t = math.radians(a); glow_("wg", [(.06 * q, .05, -.06), (q * math.cos(t) * l * .55, .05, -.02 + math.sin(t) * l * .5), (q * math.cos(t) * l, .05, math.sin(t) * l)], [w, w, .005], "#ff5a2c", "#ffd84a")
+        glow_("tl", [(.05 * q, .06, -.20), (.16 * q, .06, -.42), (.30 * q, .06, -.62)], [.09, .08, .005], "#ff7a2c", "#ffe27a")
+    ball("bd", (.17, .14, .27), lambda v: mix(rgb("#ff7a2c"), rgb("#ffe27a"), max(0, min(1, .5 + v.z * 2))), loc=(0, -.04, -.06), mat="glow", seg=22, n=8)
+    ball("hd", .14, rgb("#ffd24a"), loc=(0, -.08, .28), mat="glow", seg=18, n=7); plate("bk", [(-.05, .27), (.05, .27), (0, .15)], .10, rgb("#ff8a2c"), loc=(0, -.22, 0), mat="metal")
+    for q in (-1, 1): ball("ey", .026, rgb("#2b1a30"), loc=(.055 * q, -.21, .32), mat="glow", seg=8, n=4, line=0)
+def i_frost():
+    for i in range(6):
+        t = math.radians(30 + 60 * i); d = V(math.cos(t), 0, math.sin(t)); lock("fl", [d * .04, d * .62], [.075, .05], .06, rgb("#7fc4ff"), rgb("#f2fbff"), mat="metal", out=(0, 90, 0))
+        for q in (-1, 1): u = V(math.cos(t + q * .85), 0, math.sin(t + q * .85)); lock("fb", [d * .32, d * .32 + u * .22], [.05, .03], .05, rgb("#9fd8ff"), rgb("#ffffff"), mat="metal", out=(0, 90, 0))
+    ball("c", (.15, .10, .15), rgb("#e8f8ff"), loc=(0, -.06, 0), mat="glow", seg=6, n=5)
+def i_moon():
+    lock("mn", [(math.cos(t) * .44 - .02, 0, math.sin(t) * .44) for t in np.linspace(.9, 5.4, 13)], [.005, .07, .12, .16, .185, .20, .205, .20, .185, .16, .12, .07, .005], .10, rgb("#ffd76a"), rgb("#fff6cf"), k=2, out=(0, 90, 0), mat="metal")
+    for x, z, r in ((.26, .14, .26), (.42, -.24, .17), (.06, -.10, .13)): rays_(x, z, .01, r, 4, "#9fb8ff", r * .36)
+def i_meteor():
+    for a, l, w in ((45, 1.12, .26), (28, .84, .17), (62, .84, .17)): t = math.radians(a); glow_("f", [(-.22, .06, -.22), (-.22 + math.cos(t) * l * .5, .06, -.22 + math.sin(t) * l * .5), (-.22 + math.cos(t) * l, .06, -.22 + math.sin(t) * l)], [w * 1.25, w, .01], "#ff5a2c", "#ffd24a")
+    ball("rk", .30, lambda v: mix(rgb("#6a3f5c"), rgb("#ff9a4a"), max(0, min(1, .15 - v.x - v.z))), loc=(-.22, -.05, -.22), seg=11, n=6)
+    for x, z, r in ((-.30, -.12, .06), (-.14, -.28, .075), (-.32, -.32, .05)): ball("cr", (r, .03, r), rgb("#4b2a48"), loc=(x, -.33, z), seg=12, n=4, line=0)
+
+
+
 def icons():
     want = sys.argv[sys.argv.index("--") + 2:]
     for n, f in list(globals().items()):

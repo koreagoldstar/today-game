@@ -452,7 +452,64 @@ const sql = (q, ...args) => T({ sql: q, args });
     }
   }
 
-  const jobs = { basics, village, folds, map, roads, skills, network, social, leave, meet, raid, boss0: () => boss(0, true), boss1: () => boss(1), boss2: () => boss(2), boss3: () => boss(3), boss4: () => boss(4) };
+  /** 레벨 14 · 24 · 36 스킬 · 직업마다 다른 막기 · 스킬 설명 창. 세 직업을 각각 */
+  async function late(j) {
+    const phone = j === 1, p = await open(phone ? 390 : 1280, phone ? 780 : 760, null, false, j);
+    await shut(p);
+    const c = await row(p), K = await p.evaluate((q) => ADV_BALANCE.jobs[q].skills, j);
+    ok(c.skills.length === 7 && c.skills.slice(4).every((v) => !v), "처음에는 나중 스킬이 잠겨 있음");
+    await p.click('[data-tab="hero"]'); await p.click("[data-book]");
+    ok((await p.locator(".book .li").count()) === 7 && (await p.locator(".book").textContent()).includes("레벨 36에 배움"), "스킬 설명 창: 못 배운 것까지 일곱 개");
+    await p.click(`#modal [data-j="${(j + 1) % 3}"]`); ok((await p.locator(".book b").first().textContent()) !== K[0].name, "설명 창에서 다른 직업도 봄");
+    ok(await p.evaluate(() => { const r = document.querySelector(".modal-box").getBoundingClientRect(), i = document.querySelector(".modal-in"); i.scrollTop = 9999; return r.right <= innerWidth + 1 && r.top >= 0 && document.querySelector("#modal .btns .btn").getBoundingClientRect().bottom <= innerHeight; }), "설명 창이 화면 안에, 끝까지 내려짐");
+    await p.click("#modal .x"); ok(!(await p.isVisible("#modal")), "✕ 로 닫힘");
+    // 예전 사람(스킬 네 칸)이 그대로 놀 수 있고, 레벨이 되면 배운다
+    await sql("update adventure.characters set level=39, xp=0, skills='{4,4,4,4}', floors=20, gold=99999999 where user_id=$1", c.user_id);
+    for (let s = 0; s < 18; s++) await sql("select adventure.give_item($1,2,36,2)", c.user_id);
+    await reload(p); await shut(p); await p.click('[data-tab="bag"]'); await p.click("[data-best]"); await p.waitForTimeout(600); await shut(p); await p.click('[data-tab="hunt"]'); await field(p); await p.waitForTimeout(600);
+    ok((await p.locator(".field-sk [data-k]").count()) === 4, "네 칸짜리 예전 저장도 그대로 열림");
+    await sql("select adventure.gain($1, (adventure.cfg()->'xpNeed'->>39)::bigint, 0)", c.user_id);
+    ok((await row(p)).skills.join() === "4,4,4,4,1,1,1", "레벨이 오르면 세 스킬을 배움 " + (await row(p)).skills);
+    await sql("insert into adventure.dungeon_records(user_id,dungeon,best_floor,day) values ($1,2,9,now()::date - 1) on conflict (user_id,dungeon) do update set best_floor=9", c.user_id); // 보스 층에서 큰 기술까지 쓰게
+    await reload(p); await shut(p); await p.click("[data-tab=hunt]"); if (await p.isVisible("[data-out]")) await field(p); else await unfold(p); await p.waitForTimeout(1500);
+    ok((await p.locator(".field-sk [data-k]").count()) === 7 && (await fits(p)), "배우면 단추 세 개가 윗줄에, 화면 안에");
+    ok(await p.evaluate(() => { const R = [...document.querySelectorAll(".acts button")].filter((b) => b.checkVisibility()).map((b) => b.getBoundingClientRect()); return R.every((a, i) => R.every((b, k) => k <= i || Math.min(a.right, b.right) - Math.max(a.left, b.left) < 6 || Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) < 8)); }), "단추끼리 안 겹침");
+    for (const i of [4, 5, 6]) {
+      await p.evaluate(() => { const k = ADV_STAGE.scene.sk; k.mp = 1000; k.cd.fill(0); });
+      if (phone) await p.tap(`[data-k="${i}"]`); else await p.keyboard.press(String(i + 3));
+      ok(await p.waitForFunction((q) => ADV_STAGE.scene.sk.cd[q] > 0, i, { timeout: 12000 }).then(() => 1, () => 0), `사냥터에서 「${K[i].name}」`);
+      await p.waitForTimeout(2000);
+    }
+    // 막기: 전사는 줄이고, 궁수는 피하고, 마법사는 보호막이 대신 맞는다
+    const g = await p.evaluate(async () => {
+      const s = ADV_STAGE.scene, m = s.mobs.find((o) => !o.dead), pow = ADV_BALANCE.mobs[m.id], keep = pow.atk; let miss = 0;
+      const d = s.dodge; s.dodge = function () { miss++; };
+      pow.atk = 60; s.sk.guard = 1e6; s.sk.shield = 0.02; const h0 = ADV_STAGE.hp(); for (let i = 0; i < 60; i++) s.hurt(m);
+      const r = { miss, drop: h0 - ADV_STAGE.hp(), left: s.sk.shield, guard: s.sk.guard }; s.dodge = d; s.sk.guard = 0; pow.atk = keep; return r;
+    });
+    ok(j === 1 ? g.miss > 10 && g.miss < 50 : g.miss === 0, `막기: ${["줄이기", "피하기", "보호막"][j]} ${JSON.stringify(g)}`);
+    if (j === 2) ok(g.left <= 0 && g.guard === 0, "보호막은 정해진 만큼 맞으면 깨짐");
+    // 자동 사냥으로 새 스킬까지 써도 서버가 모두 인정
+    await p.evaluate(() => { window.__k = 0; const e = ADV_STAGE.emit; ADV_STAGE.emit = (k, v) => { if (k === "kill") window.__k++; return e(k, v); }; });
+    const now = () => p.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))).then(() => p.waitForTimeout(800)), calm = () => p.waitForFunction(() => { const s = ADV_STAGE.scene; return !s.target && s.h.next == null; }, null, { timeout: 15000 }).catch(() => {});
+    await calm(); await p.waitForTimeout(1500); await now(); const k0 = +(await row(p)).kills, w0 = await p.evaluate(() => window.__k);
+    await p.evaluate(() => { window.__bot = setInterval(() => { for (const i of [6, 5, 4, 3, 1, 0]) ADV_STAGE.cast(i); ADV_STAGE.attack(); }, 100); });
+    await p.waitForTimeout(15000); await p.evaluate(() => clearInterval(window.__bot)); await calm(); await p.waitForTimeout(1800); await now();
+    const saw = (await p.evaluate(() => window.__k)) - w0, paid = +(await row(p)).kills - k0;
+    ok(saw >= 3 && paid === saw, `새 스킬로 잡은 것도 서버가 인정 (화면 ${saw} · 서버 ${paid})`);
+    // 던전: 일곱 스킬을 모두 쓰고 서버 계산과 결과가 같아야 이긴다
+    await shut(p); await p.click('[data-tab="dungeon"]'); await p.click('[data-d="2"]'); await p.click("[data-enter]"); await p.waitForSelector("#fight:not([hidden])");
+    ok((await p.locator("#f-skills [data-s]").count()) === 7 && (await fits(p)), "던전에도 단추 일곱 개, 화면 안에");
+    ok(await p.evaluate(() => { const a = document.querySelector("#f-skills .late").getBoundingClientRect(), b = document.querySelector("#f-pots").getBoundingClientRect(); return a.right <= b.left + 1; }), "큰 기술과 물약이 안 겹침");
+    await p.evaluate(() => { window.__used = new Set(); const e = ADV_STAGE.emit; ADV_STAGE.emit = (k, v) => { if (k === "fight" && v.k === "cast") window.__used.add(v.s); return e(k, v); }; });
+    if (!(await p.evaluate(() => document.querySelector("#f-auto").classList.contains("on")))) await p.click("#f-auto");
+    await p.waitForSelector("#modal:not([hidden])", { timeout: 90000 });
+    ok(/클리어|승리|이겼|성공/.test(await p.textContent("#modal")) || (await sql("select status from adventure.battle_logs where user_id=$1 order by started_at desc limit 1", c.user_id))[0].status === "win", "던전 결과를 서버도 똑같이 인정");
+    ok(await p.evaluate(() => [...window.__used].some((s) => s > 3)), "자동 스킬이 새 스킬도 씀 " + (await p.evaluate(() => [...window.__used].join())));
+    ok(!p.errs.length, "오류 없음 " + p.errs.join(" | "));
+  }
+
+  const jobs = { basics, late0: () => late(0), late1: () => late(1), late2: () => late(2), village, folds, map, roads, skills, network, social, leave, meet, raid, boss0: () => boss(0, true), boss1: () => boss(1), boss2: () => boss(2), boss3: () => boss(3), boss4: () => boss(4) };
   // 시계를 앞으로 돌리는 basics 가 다른 점검의 시간을 흔들지 않게 먼저, 나머지는 함께
   const only = process.argv.slice(2); // 이름을 주면 그 점검만: node test-today-adventure.js skills village
   const run = (k) => jobs[k]().catch((e) => ok(false, `${k} 중단: ${e.message.split("\n").slice(0, 4).join(" ")}`));

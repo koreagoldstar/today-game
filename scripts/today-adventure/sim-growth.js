@@ -17,7 +17,7 @@ const { open } = require("./local-db.js");
       r = upd(await call(u, "equip_best"));
       const junk = r.data.bag.filter((i) => i.diff <= 0).map((i) => i.id);
       if (junk.length) upd(await call(u, "sell", { ids: junk.slice(0, 100) }));
-      for (let i = 0; i < 4; i++) upd(await call(u, "skill", { i }));
+      for (let i = 0; i < 7; i++) upd(await call(u, "skill", { i }));
       for (let i = 0; i < 25; i++) {
         const e = Object.values(me.equip).filter((x) => x.plus < 10 && (x.plus < 6 || x.r >= 2)).sort((a, b) => a.plus - b.plus)[0];
         if (!e || !upd(await call(u, "enhance", { id: e.id })).ok) break;

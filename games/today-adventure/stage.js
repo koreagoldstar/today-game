@@ -36,12 +36,16 @@
     burst: [200, 200, (k) => `<path d="M100,4 L116,66 L168,28 L134,82 L196,100 L134,118 L168,172 L116,134 L100,196 L84,134 L32,172 L66,118 L4,100 L66,82 L32,28 L84,66 Z" fill="${k.rad("#fff", "#fff0a0", "#ffb03a", 0.5, 0.5)}"/>`],
   };
 
+  // 화질 단계: 화면 배율에 곱하는 값. 느린 기기는 watch 가 한 칸씩 낮추고, 정한 값을 이 기기에 일주일 기억한다
+  const Q = [1, 0.7, 0.5, 0.38], QKEY = "adv-quality";
+  let q = (() => { try { const [q, d] = JSON.parse(localStorage.getItem(QKEY)); return Date.now() - d < 6048e5 && Q[q] ? q : 0; } catch (_) { return 0; } })();
+
   const on = {};
   let game, scene, wake;
   const booted = new Promise((r) => (wake = r));
   window.ADV_STAGE = {
     /** world.js 가 그림을 그리기 전에 부른다 */
-    fx: (s) => Promise.all(Object.entries(FX).map(([n, [w, h, f]]) => tex(s, "fx-" + n, fxSvg(w, h, f), w, h))),
+    fx: (s) => Promise.all(Object.entries({ ...FX, ...window.ADV_SPELLS.svg }).map(([n, [w, h, f]]) => tex(s, "fx-" + n, fxSvg(w, h, f), w, h))),
     _world(s) { s.ready.then(() => { scene = s; wake(); }).catch((e) => { console.warn("adventure world:", e); on.fail && on.fail(); }); },
     cssWidth: () => window.ADV_STAGE.parent && window.ADV_STAGE.parent.clientWidth,
     canMove: () => true,
@@ -53,18 +57,47 @@
       game = new Phaser.Game({
         type: Phaser.AUTO, parent, backgroundColor: "#7fd0ff", scene: window.ADV_WORLD, banner: false,
         scale: { mode: Phaser.Scale.NONE, width: 10, height: 10 },
-        render: { antialias: true, powerPreference: "high-performance" },
+        render: { antialias: true, antialiasGL: false, powerPreference: "high-performance" },
         input: { keyboard: false, mouse: false, touch: false, gamepad: false }, audio: { noAudio: true }, fps: { target: 60 },
       });
       new ResizeObserver(() => this.refit()).observe(parent);
       this.parent = parent;
-      return booted.then(() => this.refit());
+      return booted.then(() => { this.refit(); this.watch(); });
+    },
+    /** 장식 효과(햇살 · 꽃가루 · 창 그림자)를 줄여야 하는 기기 */
+    get lite() { return q > 0; },
+    /** 2초씩 재서 느리면 화질을 한 칸 낮춘다. 낮춰도 안 빨라지면(절전 30fps 등) 되돌리고 그만둔다 */
+    watch() {
+      let n = 0, t0 = 0, slow = 0, was = 0, end = false;
+      const set = (v) => { q = v; document.documentElement.classList.toggle("adv-lite", q > 0); this.refit(); try { localStorage.setItem(QKEY, JSON.stringify([q, Date.now()])); } catch (_) { /* 기억 못 해도 된다 */ } };
+      set(q);
+      const tick = (t) => {
+        if (end) return;
+        requestAnimationFrame(tick);
+        if (document.hidden || !game.loop.running) { t0 = 0; return; }
+        if (!t0) { t0 = t; n = 0; return; }
+        n++;
+        if (t - t0 < 2000) return;
+        const fps = (n * 1000) / (t - t0);
+        t0 = 0;
+        if (was) { // 방금 낮춘 결과
+          if (fps < was * 1.15) { set(q - 1); end = true; return; }
+          was = 0;
+        }
+        slow = fps < 42 ? slow + 1 : 0;
+        if (slow < 2) return;
+        slow = 0;
+        if (q === Q.length - 1) { end = true; return; }
+        was = fps;
+        set(q + 1);
+      };
+      requestAnimationFrame(tick);
     },
     /** 화면 배율(최대 2.5배)만큼 또렷하게 */
     refit() {
       const w = this.parent.clientWidth, h = this.parent.clientHeight;
       if (!w || !h || !game.scale) return;
-      const d = Math.min(2.5, window.devicePixelRatio || 1);
+      const d = Math.max(0.6, Math.min(2.5, window.devicePixelRatio || 1) * Q[q]);
       if (Math.abs(game.scale.width - w * d) > 1 || Math.abs(game.scale.height - h * d) > 1) game.scale.resize(Math.round(w * d), Math.round(h * d));
       game.canvas.style.width = w + "px";
       game.canvas.style.height = h + "px";

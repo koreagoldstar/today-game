@@ -24,7 +24,31 @@
   function hero(equip, deco, pick, job) {
     const L = layers(equip || {}, deco, job || 0);
     if (pick === "walk") return compose(L, (k) => /^(idle|run)-/.test(k)); // 마을에서 만난 사람: 걷는 그림만, 기억해 두지 않는다
-    return once("h:" + L.join() + (job || 0) + (pick || ""), () => compose(L, pick && ((k) => k.startsWith(pick)), UNUSED[job || 0]));
+    const id = L.join() + (job || 0);
+    return once("h:" + id + (pick || ""), () => (pick ? compose(L, (k) => k.startsWith(pick)) : saved(id, () => compose(L, null, UNUSED[job || 0]))));
+  }
+  /** 합치기는 느린 기기에서 몇 초씩 걸리므로, 만든 그림을 이 기기에 넣어 두고 다음부터 꺼내 쓴다 (최근 6벌) */
+  async function saved(id, make) {
+    const box = await Promise.resolve(window.caches && caches.open("adv-hero")).catch(() => null), at = (e) => `/adv-hero/${encodeURIComponent(id + VER)}.${e}`;
+    try {
+      const [p, j] = await Promise.all([box.match(at("png")), box.match(at("json"))]);
+      if (p && j) {
+        const url = URL.createObjectURL(await p.blob()), img = new Image();
+        img.src = url;
+        await img.decode();
+        return { img, frames: await j.json() };
+      }
+    } catch (_) { /* 저장본이 없거나 못 읽으면 새로 만든다 */ }
+    const made = await make();
+    if (box) setTimeout(() => made.img.toBlob(async (b) => {
+      try {
+        await box.put(at("png"), new Response(b));
+        await box.put(at("json"), new Response(JSON.stringify(made.frames)));
+        const k = await box.keys();
+        await Promise.all(k.slice(0, Math.max(0, k.length - 12)).map((q) => box.delete(q)));
+      } catch (_) { /* 저장 공간이 모자라면 그냥 둔다 */ }
+    }), 6000);
+    return made;
   }
   async function compose(L, pick, skip) {
     const src = await Promise.all(L.map(async (l) => ({ l, m: await json("hero-" + l), c: await image("hero-" + l), d: await image(`hero-${l}-d`) })));
@@ -113,5 +137,12 @@
   }
   setInterval(() => document.hidden || document.querySelectorAll("canvas[data-spr]").forEach(paint), 80);
 
-  window.ADV_SPRITE = { sheet, json, image, hero, heroTag, mobTag, look: (eq, deco, job) => layers(eq || {}, deco, job || 0).join() };
+  /** 첫 화면을 보는 동안 마을 그림을 미리 받아 둔다. last: 지난번 모습 [장비, 장식, 직업] */
+  async function warm(last) {
+    const m = await json("town"), cols = Math.round((m.w * 80) / 1200), rows = Math.ceil((m.h * m.se * 80) / 1200);
+    await Promise.all([json("forest"), image("forest-props"), image("town-props"), ...Array.from({ length: cols * rows }, (_, i) => image(`town-ground-${i % cols}-${Math.floor(i / cols)}`))]);
+    await hero(...(last ? [last[0], last[1], "", last[2]] : [{}, null, "", 0]));
+  }
+
+  window.ADV_SPRITE = { warm, sheet, json, image, hero, heroTag, mobTag, look: (eq, deco, job) => layers(eq || {}, deco, job || 0).join() };
 })();

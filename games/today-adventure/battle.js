@@ -11,7 +11,7 @@
   const div = (a, b) => Math.floor(a / b);
 
   class Battle {
-    /** @param run { seed, stats:{atk,def,hp,crit,aspd,job}, skills:[4] } */
+    /** @param run { seed, stats:{atk,def,hp,crit,aspd,job}, skills:[7] } */
     constructor(B, run, floor) {
       this.B = B;
       this.F = B.fight;
@@ -23,10 +23,11 @@
       this.t = 0;
       this.hp = run.stats.hp;
       this.mp = this.F.mpStart;
-      this.cd = [0, 0, 0, 0];
+      this.cd = this.sk.map(() => 0);
       this.pot = [...(run.stats.pot || [0, 0])]; // 체력 · 마나 물약 (이 판에 쓸 수 있는 수)
       this.pcd = [0, 0];
       this.guard = 0;
+      this.shield = 0; // 보호막이 앞으로 대신 맞아 줄 양
       this.focus = 0;
       this.gauge = 0;
       this.over = 0; // 1 승리 · 2 패배 · 3 시간 초과
@@ -46,9 +47,10 @@
       this.pause = this.F.waveGap;
       this.ev.push({ k: "wave", w: this.w });
     }
-    /** 0~3 스킬 · 4 체력 물약 · 5 마나 물약 */
+    /** 0~3 스킬 · 4 체력 물약 · 5 마나 물약 · 6~8 나중에 배우는 스킬. 기록에도 이 번호가 남는다 */
     canCast(i) {
-      if (i > 3) return !this.over && this.pause === 0 && this.pot[i - 4] > 0 && this.pcd[i - 4] === 0 && (i === 4 ? this.hp < this.s.hp : this.mp < this.F.mpMax);
+      if (i === 4 || i === 5) return !this.over && this.pause === 0 && this.pot[i - 4] > 0 && this.pcd[i - 4] === 0 && (i === 4 ? this.hp < this.s.hp : this.mp < this.F.mpMax);
+      if (i > 5) i -= 2;
       const sk = this.sk[i];
       return !this.over && this.lv[i] > 0 && this.cd[i] === 0 && this.mp >= sk.mp * 10 && this.pause === 0;
     }
@@ -56,7 +58,7 @@
     cast(i) {
       if (this.canCast(i) && this.queued == null) this.queued = i;
     }
-    hero(m, mul, k) {
+    hero(m, mul, k, r = 0) {
       const a = this.s.atk;
       let v = div(div(a * a, a + m.def) * mul, 1000);
       v = div(v * (900 + this.rnd(201)), 1000);
@@ -64,7 +66,7 @@
       if (crit) v = div(v * this.B.hero.critDmg, 1000);
       v = Math.max(1, v);
       m.hp = Math.max(0, m.hp - v);
-      this.ev.push({ k: "hit", i: this.mobs.indexOf(m), v, crit, by: k, dead: m.hp === 0 });
+      this.ev.push({ k: "hit", i: this.mobs.indexOf(m), v, crit, by: k, r, dead: m.hp === 0 });
     }
     foe(m, mul) {
       const a = m.atk;
@@ -72,21 +74,31 @@
       v = div(v * (900 + this.rnd(201)), 1000);
       const heavy = mul > 1000;
       const guarded = this.guard > 0;
-      if (guarded) v = div(v * Math.max(100, 1000 - (this.sk[2].mul + this.sk[2].mulUp * (this.lv[2] - 1))), 1000);
-      v = Math.max(1, v);
+      const G = this.sk[2], p = G.mul + G.mulUp * (this.lv[2] - 1);
+      let miss = false;
+      if (guarded && G.way === "dodge") { if ((miss = heavy || this.rnd(1000) < p)) v = 0; }
+      else if (guarded && G.way === "barrier") {
+        const a = Math.min(this.shield, v);
+        this.shield -= a;
+        v -= a;
+        if (this.shield === 0) this.guard = 0;
+      } else {
+        if (guarded) v = div(v * Math.max(100, 1000 - p), 1000);
+        v = Math.max(1, v);
+      }
       this.hp = Math.max(0, this.hp - v);
       if (heavy && guarded) {
         m.stun = this.F.stunTicks;
         this.mp = Math.min(this.F.mpMax, this.mp + this.F.parryMp);
       }
-      this.ev.push({ k: "hurt", i: this.mobs.indexOf(m), v, heavy, guarded, parry: heavy && guarded });
+      this.ev.push({ k: "hurt", i: this.mobs.indexOf(m), v, heavy, guarded, miss, parry: heavy && guarded });
     }
     step() {
       if (this.over) return;
       const F = this.F;
       this.t++;
       this.mp = Math.min(F.mpMax, this.mp + F.mpRegen);
-      for (let i = 0; i < 4; i++) if (this.cd[i] > 0) this.cd[i]--;
+      for (let i = 0; i < this.cd.length; i++) if (this.cd[i] > 0) this.cd[i]--;
       for (let i = 0; i < 2; i++) if (this.pcd[i] > 0) this.pcd[i]--;
       if (this.guard > 0) this.guard--;
       if (this.focus > 0) this.focus--;
@@ -94,9 +106,9 @@
         this.pause--;
         this.queued = null;
       } else {
-        const q = this.queued;
+        let q = this.queued;
         this.queued = null;
-        if (q > 3 && this.canCast(q)) {
+        if ((q === 4 || q === 5) && this.canCast(q)) {
           const P = this.B.shop;
           this.log.push([this.t, q]);
           this.pot[q - 4]--;
@@ -105,18 +117,30 @@
           if (q === 4) this.hp += v; else this.mp += v;
           this.ev.push({ k: "potion", s: q, v });
         } else if (q != null && this.canCast(q)) {
+          this.log.push([this.t, q]);
+          if (q > 5) q -= 2;
           const sk = this.sk[q];
           const mul = sk.mul + sk.mulUp * (this.lv[q] - 1);
-          this.log.push([this.t, q]);
           this.mp -= sk.mp * 10;
           this.cd[q] = sk.cd;
           this.ev.push({ k: "cast", s: q });
-          if (q === 0) this.hero(this.mobs.find((m) => m.hp > 0), mul, "smash");
-          else if (q === 1) for (const m of this.mobs) m.hp > 0 && this.hero(m, mul, "spin");
-          else if (q === 2) this.guard = sk.dur;
-          else this.focus = sk.dur;
+          if (q === 2) { this.guard = sk.dur; this.shield = div(this.s.hp * mul, 1000); }
+          else if (q === 3) this.focus = sk.dur;
+          else {
+            const by = ["smash", "spin"][q] || sk.id;
+            for (let r = 0; r < sk.hits; r++) {
+              if (sk.all) { for (const m of this.mobs) if (m.hp > 0) this.hero(m, mul, by, r); }
+              else { const m = this.mobs.find((o) => o.hp > 0); if (m) this.hero(m, mul, by, r); }
+            }
+            if (sk.stun) for (const m of this.mobs) if (m.hp > 0) m.stun = Math.max(m.stun, sk.stun);
+            if (sk.heal) {
+              const v = Math.min(this.s.hp - this.hp, div(this.s.hp * sk.heal, 1000));
+              this.hp += v;
+              this.ev.push({ k: "heal", v });
+            }
+          }
         }
-        this.gauge += this.s.aspd;
+        this.gauge += this.guard > 0 && this.sk[2].way === "dodge" ? div(this.s.aspd * F.dodgeHaste, 100) : this.s.aspd;
         if (this.gauge >= 1000) {
           this.gauge -= 1000;
           const m = this.mobs.find((o) => o.hp > 0);
@@ -163,8 +187,13 @@
       if (this.canCast(2) && (charging || (!boss && this.hp * 2 < this.s.hp))) return this.cast(2);
       const alive = this.mobs.filter((m) => m.hp > 0).length;
       const keep = boss && this.lv[2] ? 160 : 0; // 보스전에선 방어용 마나를 남긴다
-      const ok = (i) => this.canCast(i) && this.mp - this.sk[i].mp * 10 >= keep;
+      const ok = (i) => this.canCast(i) && this.mp - this.sk[i > 5 ? i - 2 : i].mp * 10 >= keep;
       if (ok(3) && (boss || alive >= 2)) return this.cast(3);
+      // 나중에 배운 스킬: 큰 것부터. 회복이 큰 스킬은 다쳤을 때, 모두 치는 스킬은 둘 이상이거나 보스일 때
+      for (const i of [8, 7, 6]) {
+        const s = this.sk[i - 2];
+        if (ok(i) && (s.heal > 250 ? this.hp * 100 < this.s.hp * 60 : !s.all || boss || alive >= 2)) return this.cast(i);
+      }
       if (ok(1) && alive >= 2) return this.cast(1);
       if (ok(0)) return this.cast(0);
     }

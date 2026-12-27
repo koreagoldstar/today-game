@@ -5,7 +5,7 @@
  */
 (() => {
   "use strict";
-  const B = window.ADV_BALANCE, SPR = window.ADV_SPRITE;
+  const B = window.ADV_BALANCE, SPR = window.ADV_SPRITE, SP = window.ADV_SPELLS;
   const PX = 80, D0 = 2000, FX = 1.7; // D0: 북쪽(음수)에서도 땅보다 위에 그려지게
   // FX: stage.js 이펙트 그림의 배율
   const font = "Jua, sans-serif";
@@ -105,7 +105,7 @@
     create() {
       this.api = window.ADV_STAGE;
       this.t = 0; this.mobs = []; this.guests = new Map(); this.keys = {}; this.mode = "idle"; this.view = { top: 0, bottom: 0 }; this.cx = 0; this.cy = 0; this.drops = []; this.maps = {}; this.props = []; this.lamps = []; this.folk = []; this.old = []; this.job = 0; this.big = 1;
-      this.sk = { mp: B.fight.mpMax, cd: [0, 0, 0, 0], guard: 0, focus: 0 }; // 사냥터에서 쓰는 마나 · 다시 쓰기 시간 (0.1초 단위)
+      this.sk = { mp: B.fight.mpMax, cd: [0, 0, 0, 0, 0, 0, 0], guard: 0, shield: 0, focus: 0 }; // 사냥터에서 쓰는 마나 · 다시 쓰기 시간 (0.1초 단위)
       this.scale.on("resize", () => this.fit());
       this.ready = this.boot();
       this.api._world(this);
@@ -373,7 +373,9 @@
       if (!m.boss) { const d = hypot(m.x - h.x, m.y - h.y) || 1, nx = m.x + ((m.x - h.x) / d) * 0.1, ny = m.y + ((m.y - h.y) / d) * 0.1; if (this.open(nx, ny)) { m.x = nx; m.y = ny; } }
       this.em.star.explode(big ? 14 : crit ? 10 : 4, x, y);
       if (m.K.fx === "drop") { this.em.drop.setParticleTint(m.K.tint); this.em.drop.explode(crit ? 8 : 4, x, y); }
-      this.number(x, y - m.K.h * 0.55, crit ? v + "!" : v, crit ? "#ffd84a" : "#ffffff", big ? 40 : crit ? 34 : 25);
+      const many = SP.at[by] && SP.at[by][1] ? 30 : 0; // 여러 번 치는 스킬은 숫자를 흩뿌린다
+      this.number(x + rnd(-many, many), y - m.K.h * 0.55 - rnd(0, many), crit ? v + "!" : v, crit ? "#ffd84a" : "#ffffff", big ? 40 : crit ? 34 : 25);
+      if (SP.at[by]) return; // 효과는 spells.js 가 그린다
       if (this.job) this.boom(x, y, big ? 1.2 * this.big : crit ? 0.7 : 0.4); else if (by !== "spin") this.swoosh(x, y, big, crit);
       if (big || crit) this.cameras.main.shake(130, big ? 0.008 : 0.003);
     }
@@ -651,7 +653,7 @@
       h.cool -= dt;
       const sk = this.sk;
       sk.mp = min(B.fight.mpMax, sk.mp + B.fight.mpRegen * 10 * dt);
-      for (let i = 0; i < 4; i++) sk.cd[i] = max(0, sk.cd[i] - dt * 10);
+      for (let i = 0; i < sk.cd.length; i++) sk.cd[i] = max(0, sk.cd[i] - dt * 10);
       sk.guard -= dt * 10; sk.focus -= dt * 10;
       this.auras(sk.guard > 0, sk.focus > 0, dt);
       h.at = min(h.at + dt * 1000 * eff, ms * 2.5);
@@ -701,7 +703,7 @@
       if (T.st !== "foe") this.rouse(T);
       if (this.api.autoHunt() && h.next == null && !h.swing) this.autoSkill(T);
       if (h.next != null && !h.swing && !(H.anim === swing && H.busy)) { const i = h.next; h.next = null; if (this.can(i)) return this.unleash(i, T); }
-      const gap = 100 / st.aspd / late; // 약하면 느리게가 아니라 여러 번 친다
+      const gap = 100 / st.aspd / late / (this.sk.guard > 0 && this.kit()[2].way === "dodge" ? B.fight.dodgeHaste / 100 : 1); // 약하면 느리게가 아니라 여러 번 친다
       if (!H.busy) H.look(T.x - H.x, (T.y - H.y) * this.se, true);
       if (h.cool <= 0 && !h.swing) { h.swing = 1; h.cool = gap; H.look(T.x - H.x, (T.y - H.y) * this.se, true); H.play(swing, min(0.46, gap * 0.92)); }
       if (h.swing && (H.anim !== swing || H.t > H.dur * 0.55)) { h.swing = 0; this.reach_(T, "basic", () => this.harm(T, 1, "basic")); }
@@ -738,23 +740,29 @@
     can(i) { return this.mode === "hunt" && this.api.stats().skills[i] > 0 && !this.sk.cd[i] && this.sk.mp >= this.kit()[i].mp * 10; }
     skill(i) {
       if (!this.can(i) || !this.hero) return false;
-      if (i > 1) { this.unleash(i); return true; }
+      const T = this.target && !this.target.dead ? this.target : null;
+      // 회복이 큰 스킬은 싸우는 중이 아니어도 바로 쓴다
+      if (i === 2 || i === 3 || (this.kit()[i].heal > 250 && !(T && hypot(T.x - this.hero.x, T.y - this.hero.y) < this.range + 1))) { this.unleash(i); return true; }
       if (!this.target || this.target.dead) this.attack();
       this.manual = 0; this.h.next = i; // 닿는 거리에 들어가면 나간다
       return true;
     }
     autoSkill(T) {
+      const n = this.around(T).length, big = [6, 5, 4].find((i) => { const s = this.kit()[i]; return this.can(i) && (s.heal > 250 ? this.api.hp() < 0.6 : s.all ? n > 1 : T.hp > 0.6); });
       if (this.can(3)) this.h.next = 3;
-      else if (this.can(1) && this.around(T).length > 1) this.h.next = 1;
+      else if (big) this.h.next = big;
+      else if (this.can(1) && n > 1) this.h.next = 1;
       else if (this.can(0) && T.hp > 0.4) this.h.next = 0;
     }
     /** 한꺼번에 맞는 몬스터: 전사는 내 둘레, 궁수 · 마법사는 목표 둘레 */
-    around(T) { const c = this.job ? T : this.hero; return this.mobs.filter((m) => !m.dead && (m === T || hypot(m.x - c.x, m.y - c.y) < 2.2)); }
+    around(T, r = 2.2) { const c = (this.job && T) || this.hero; return this.mobs.filter((m) => !m.dead && (m === T || hypot(m.x - c.x, m.y - c.y) < r)); }
     unleash(i, T) {
       const H = this.hero, k = this.kit()[i], lv = this.api.stats().skills[i], power = (k.mul + k.mulUp * (lv - 1)) / 1000;
       this.sk.mp -= k.mp * 10; this.sk.cd[i] = k.cd; this.big = 1 + 0.05 * (lv - 1);
       this.api.emit("cast", i);
       this.number(H.sx, H.sy - 150, k.name, "#ffe9a0", 24);
+      if (i > 3) return this.spell(k, power, k.all ? this.around(T, 3) : T ? [T] : []);
+      if (i === 2) this.sk.shield = power; // 보호막이 대신 맞아 줄 양 (최대 체력에 대한 비율)
       if (i > 1) { this.sk[i === 2 ? "guard" : "focus"] = k.dur; if (!H.busy) H.play(i === 3 ? "level" : "hit", 0.45); this.em.spark.explode(18, H.sx, H.sy - 50); return; }
       this.h.cool = 0.6; H.path = [];
       H.look(T.x - H.x, (T.y - H.y) * this.se, true); H.play(BIG[this.job], 0.5);
@@ -764,9 +772,36 @@
         for (const m of i ? this.around(T) : [T]) if (!m.dead && m.im.active) this.reach_(m, i ? "spin" : "smash", () => this.harm(m, power, i ? "spin" : "smash"));
       });
     }
+    /** 나중에 배운 스킬: 효과를 그리고, 닿는 때에 맞춰 피해 · 기절 · 회복 */
+    spell(k, power, M) {
+      const H = this.hero, [t0, gap] = SP.at[k.id], T = M[0];
+      this.h.cool = (t0 + gap * (k.hits - 1)) / 1000 + 0.25; H.path = [];
+      if (T) H.look(T.x - H.x, (T.y - H.y) * this.se, true);
+      H.play(k.id === "breeze" || k.id === "moon" ? "level" : BIG[this.job], 0.6);
+      SP.play(this, k, M);
+      const on = (f) => () => this.mode === "hunt" && f();
+      for (let r = 0; r < k.hits; r++) this.time.delayedCall(t0 + r * gap, on(() => { for (const m of M) if (!m.dead && m.im.active) this.harm(m, power, k.id); }));
+      this.time.delayedCall(t0, on(() => {
+        this.api.emit("boom");
+        if (k.stun) for (const m of M) m.ice = k.stun / 10;
+        if (k.heal) { this.api.emit("heal", k.heal / 1000); this.number(H.sx, H.sy - 128, "+" + floor((this.api.stats().hp * k.heal) / 1000), "#8ff0a0", 30); }
+      }));
+    }
+    /** 몬스터가 때리는 순간: 피하면 아무 일도 없고, 아니면 game.js 가 체력을 깎는다 */
+    hurt(m) {
+      const G = this.kit()[2], H = this.hero;
+      if (this.sk.guard > 0 && G.way === "dodge" && random() * 1000 < G.mul + G.mulUp * (this.api.stats().skills[2] - 1)) return this.dodge();
+      this.ouch(m);
+      this.api.emit("ouch", m.id);
+    }
+    dodge() { const H = this.hero; this.number(H.sx, H.sy - 128, "피했다!", "#a8ffd8", 26); this.em.leaf.setParticleTint(0x8fffc0); this.em.leaf.explode(7, H.sx, H.sy - 50); this.em.leaf.setParticleTint(0xffffff); }
     auras(guard, focus, dt) {
-      const H = this.hero;
-      this.fx.shield.setVisible(guard).setPosition(H.sx, H.sy - 68).setScale((0.95 + sin(this.t * 9) * 0.02) / FX);
+      const H = this.hero, way = this.kit()[2].way;
+      if (guard && way === "dodge") { // 궁수는 보호막 대신 바람이 감싼다
+        if (random() < dt * 26) { this.em.leaf.setParticleTint(0x8fffc0); this.em.leaf.explode(1, H.sx + rnd(-30, 30), H.sy - rnd(10, 90)); this.em.leaf.setParticleTint(0xffffff); }
+        guard = false;
+      }
+      this.fx.shield.setTint(way === "barrier" ? 0xd0a8ff : 0xffdf9a).setVisible(guard).setPosition(H.sx, H.sy - 68).setScale((0.95 + sin(this.t * 9) * 0.02) / FX);
       this.fx.aura.setVisible(focus).setPosition(H.sx, H.sy - 50).setScale((1.05 + sin(this.t * 7) * 0.08) / FX);
       if (focus && random() < dt * 14) this.em.spark.explode(1, H.sx + rnd(-34, 34), H.sy - 20);
     }
@@ -779,6 +814,7 @@
     /** 몬스터의 하루: 어슬렁 → 알아채고 → 쫓아와 → 때린다 → 멀어지면 돌아간다 */
     think(m, dt, foes, st) {
       if (m.a < 1 && !m.dead) m.alpha((m.a = min(1, m.a + dt * 2.4)));
+      if (m.ice > 0) { m.ice -= dt; m.path = []; if (!m.dead && !m.busy) m.play("idle", 3, true); return; } // 얼거나 기절
       if (m.dead || m.busy) return;
       const H = this.hero, d = hypot(H.x - m.x, H.y - m.y);
       if (m.st === "foe") {
@@ -796,7 +832,7 @@
         if (m.cool <= 0) {
           m.cool = 1.15;
           m.play("atk", 0.55);
-          this.time.delayedCall(290, () => { if (this.mode === "hunt" && !m.dead && hypot(this.hero.x - m.x, this.hero.y - m.y) < m.K.r + 0.6) { this.ouch(m); this.api.emit("ouch", m.id); } });
+          this.time.delayedCall(290, () => { if (this.mode === "hunt" && !m.dead && hypot(this.hero.x - m.x, this.hero.y - m.y) < m.K.r + 0.6) { this.hurt(m); } });
         }
         return;
       }
@@ -818,7 +854,7 @@
       this.mode = "fight";
       await this.enter(AREA[zone]);
       this.target = null; this.keys = {};
-      const f = (this.fb = { b: battle, acc: 0, onEnd, hold: 0.7 }), A = this.arena, H = this.hero;
+      const f = (this.fb = { b: battle, acc: 0, onEnd, hold: 0.7, until: 0, hitAt: 0 }), A = this.arena, H = this.hero;
       Object.assign(H, { x: A.x - 3.4, y: A.y, path: [{ x: A.x - 0.75 - this.range * 0.45, y: A.y }] });
       H.play("idle", 1.1, true); H.look(1, 0);
       this.snap = true;
@@ -874,8 +910,17 @@
       this.auras(b.guard > 0, b.focus > 0, dt);
     }
     event(e) {
-      const m = this.mobs[e.i], H = this.hero;
-      if (e.k === "wave") this.wave(this.fb.b.mobs);
+      const m = this.mobs[e.i], H = this.hero, f = this.fb, left = f.until - this.time.now, sp = e.k === "hit" && SP.at[e.by];
+      // 큰 기술이 펼쳐지는 동안 계산은 멈춰 있고(hold), 맞는 순간 · 다음 무리 · 끝은 그림에 맞춰 늦춘다
+      if (!e.late && (sp || (left > 0 && (e.k === "wave" || e.k === "end" || e.k === "heal")))) {
+        if (e.dead) m.doomed = true;
+        return this.time.delayedCall(sp ? sp[0] + sp[1] * e.r : e.k === "heal" ? f.hitAt : left, () => { if (this.fb === f) this.event({ ...e, late: m || 1 }); });
+      }
+      if (sp) {
+        const t = e.late;
+        if (t.im && t.im.active) { this.strike(t, e.v, e.crit, e.by); if (e.dead) this.kill(t, true); }
+      } else if (e.k === "heal") { if (e.v) this.number(H.sx, H.sy - 128, "+" + e.v, "#8ff0a0", 30); }
+      else if (e.k === "wave") this.wave(this.fb.b.mobs);
       else if (e.k === "hit") {
         if (m) {
           if (e.by === "basic") { H.look(m.x - H.x, (m.y - H.y) * this.se, true); H.play(SWING[this.job], 0.4); H.t = this.job ? 0.22 : 0.16; }
@@ -887,9 +932,9 @@
           m.im.clearTint();
           m.play("atk", e.heavy ? 0.7 : 0.5); m.t = 0.2;
           if (!m.boss) { m.x = H.x + min(0.9, (m.base.x - H.x) * 0.72); m.path = [{ ...m.base }]; }
-          this.ouch(m, e.heavy);
+          if (!e.miss) this.ouch(m, e.heavy);
         }
-        this.number(H.sx, H.sy - 128, e.v, e.guarded ? "#9fd0ff" : "#ff7d7d", e.heavy ? 40 : 24);
+        if (e.miss) this.dodge(); else this.number(H.sx, H.sy - 128, e.v || "막았다!", e.guarded ? "#9fd0ff" : "#ff7d7d", e.heavy ? 40 : 24);
         if (e.heavy) { this.cameras.main.shake(260, e.guarded ? 0.005 : 0.014); this.boom(H.sx + 20, H.sy - 50, e.guarded ? 1.1 : 1.6); }
         if (e.parry) this.em.star.explode(22, H.sx + 40, H.sy - 60);
       } else if (e.k === "cast") {
@@ -897,7 +942,14 @@
         this.big = 1 + 0.05 * (this.fb.b.lv[e.s] - 1);
         if (e.s < 2) { H.play(BIG[this.job], 0.55); if (this.job) H.t = 0.2; }
         if (e.s === 1 && !this.job) this.ring_();
-        if (e.s >= 2) { H.play(e.s === 3 ? "level" : "hit", 0.6); this.em.spark.explode(18, H.sx, H.sy - 50); }
+        if (e.s > 3) {
+          const b = this.fb.b, k = b.sk[e.s], [t0, gap] = SP.at[k.id], M = this.mobs.filter((o) => !o.dead && !o.doomed && o.src), ms = t0 + gap * (k.hits - 1);
+          H.play(k.id === "breeze" || k.id === "moon" ? "level" : BIG[this.job], 0.6);
+          SP.play(this, k, k.all ? M : M.slice(0, 1));
+          f.hold = (ms + 120) / 1000; f.hitAt = t0; f.until = this.time.now + ms + 60;
+          this.number(H.sx, H.sy - 158, k.name, "#ffe9a0", 32);
+          this.time.delayedCall(t0, () => this.fb === f && this.api.emit("boom"));
+        } else if (e.s >= 2) { H.play(e.s === 3 ? "level" : "hit", 0.6); this.em.spark.explode(18, H.sx, H.sy - 50); }
       } else if (e.k === "potion") {
         this.em.spark.setParticleTint(e.s === 4 ? 0xff9a9a : 0x9ad0ff); this.em.spark.explode(20, H.sx, H.sy - 50); this.em.spark.setParticleTint(0xffffff);
         this.number(H.sx, H.sy - 128, "+" + (e.s === 4 ? e.v : floor(e.v / 10)), e.s === 4 ? "#8ff0a0" : "#9fd0ff", 30);
@@ -905,7 +957,6 @@
         for (const n of ["aura", "warn", "shield"]) this.fx[n].setVisible(false);
         if (e.r === 1) { H.look(0, -1); H.play("win", 0.9); this.em.spark.explode(30, H.sx, H.sy - 60); }
         else if (e.r === 2) H.play("die", 0.7);
-        const f = this.fb;
         this.time.delayedCall(e.r === 1 ? 1700 : 1100, () => this.fb === f && f.onEnd(f.b));
       }
       this.api.emit("fight", e);
@@ -940,6 +991,8 @@
       this.stream(cx, cy);
       cam.centerOn(cx, cy);
       this.rays.forEach((r, i) => r.setPosition(cx + [-0.32, 0.02, 0.4][i] * this.vw + sin(this.t * 0.13 + i * 2) * 60, cy).setAlpha(this.ray * (this.mode === "fight" ? 0.02 : 0.075) + sin(this.t * 0.4 + i) * 0.025));
+      const lite = this.api.lite;
+      if (this.rays[0].visible === lite) { this.rays.forEach((r) => r.setVisible(!lite)); this.airDust.setVisible(!lite); }
       this.airLeaf.setPosition(cx, cy); this.airDust.setPosition(cx, cy);
       this.dusk.setPosition(cx, cy).setSize(this.vw + 80, this.vh + 80); this.dark.setPosition(cx, cy).setSize(this.vw + 80, this.vh + 80);
       if (this.gem) this.gem.setScale(0.95 + sin(this.t * 1.7) * 0.12).setAlpha(0.5 + sin(this.t * 1.7) * 0.15);

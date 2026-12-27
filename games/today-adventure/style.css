@@ -211,7 +211,7 @@ canvas.spr { position: absolute; inset: 0; width: 100%; height: 100%; object-fit
 input[type="text"] { width: 100%; min-height: 48px; border-radius: 10px; border: 2px solid #b98d58; background: #fffdf5; color: #43291a; font: inherit; font-size: 18px; text-align: center; user-select: text; -webkit-user-select: text; }
 
 /* 팝업 */
-.modal { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; padding: 14px; background: rgba(24, 18, 12, .5); }
+.modal { position: absolute; inset: 0; z-index: 30; display: grid; grid-template-rows: minmax(0, 1fr); place-items: center; padding: 14px; background: rgba(24, 18, 12, .5); }
 .modal-box { position: relative; width: 100%; max-width: 390px; max-height: 88%; display: flex; flex-direction: column; padding: 0; text-align: center; animation: pop .25s ease-out; }
 /* 등급 색 글자는 양피지 위에서도 읽히게 어두운 테를 두른다 */
 .modal-box [style*="color:#"]:not(.it):not(.wow) { text-shadow: 1px 0 #43291a, -1px 0 #43291a, 0 1px #43291a, 0 -1px #43291a, 0 2px 3px rgba(67, 41, 26, .5); }
@@ -333,3 +333,10 @@ input[type="text"] { width: 100%; min-height: 48px; border-radius: 10px; border:
   #title .logo, #title .t-foot, #title .seo-peek { align-self: flex-start; width: min(42%, 420px); margin-left: 4%; }
   .t-art { background-position: 0 100%; }
 }
+/* 느린 기기(stage.js watch): 게임 화면 위에 겹치는 그림자 · 빛 효과를 뺀다 */
+.adv-lite .modal-box, .adv-lite .panel, .adv-lite .logo, .adv-lite .act i, .adv-lite .sk.now .d, .adv-lite .tabs button.on i, .adv-lite .it, .adv-lite .it img, .adv-lite .banner { filter: none; }
+/* 나중에 배운 큰 기술: 배운 뒤에만 윗줄에 */
+.late { position: absolute; left: 0; bottom: calc(100% + 12px); display: flex; gap: 6px; } .late .sk { width: 58px; flex: none; color: #fff; text-shadow: 0 0 3px #000, 0 1px 3px #000; } .late .sk .d { filter: drop-shadow(0 0 5px #ffd76a); } .late .sk.off .d { filter: grayscale(.85) brightness(.6); }
+.field-sk .late { left: auto; right: 0; bottom: 100%; } .field-sk .late .sk { width: 54px; } .acts:has(.late) .fold { margin-bottom: 74px; }
+/* 스킬 설명 창 */
+.book { text-align: left; margin-top: 8px; } .book .li { align-items: flex-start; } .book b { font-weight: 400; font-size: 17px; } .book em { font-style: normal; font-size: 12.5px; opacity: .75; } .book .now { color: #a8501a; } .book i.no { filter: grayscale(.8); opacity: .6; }

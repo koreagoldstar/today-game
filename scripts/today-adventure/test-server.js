@@ -83,8 +83,8 @@ const play = (run) => { const b = new Battle(B, run, B.floors[run.dungeon * 10 +
   // ── 던전: 두 계산이 같은가
   let same = 0, n = 0, wins = 0, drunk = 0;
   for (let i = 0; i < 160; i++) {
-    const fl = i % 50, lv = Math.max(1, B.floors[fl].lv + Math.floor(Math.random() * 12) - 5), q = 0.35 + Math.random() * 0.75;
-    const run = { seed: 1 + Math.floor(Math.random() * 2147483645), dungeon: Math.floor(fl / 10), floor: (fl % 10) + 1, skills: [0, 1, 2, 3].map(() => Math.floor(Math.random() * 11)),
+    const fl = i % 50, lv = Math.max(1, B.floors[fl].lv + Math.floor(Math.random() * 12) - 5), q = 0.25 + Math.random() * 0.75;
+    const run = { seed: 1 + Math.floor(Math.random() * 2147483645), dungeon: Math.floor(fl / 10), floor: (fl % 10) + 1, skills: [0, 1, 2, 3, 4, 5, 6].map(() => Math.floor(Math.random() * 11)),
       stats: { atk: Math.floor((10 + lv * 6) * q), def: Math.floor((5 + lv * 4) * q), hp: Math.floor((100 + lv * 38) * q), crit: Math.floor(Math.random() * 600), aspd: 100 + Math.floor(Math.random() * 100), pot: [i % 4, i % 3], job: (i >> 1) % 3 } };
     const g = play(run);
     const out = (await db.query("select * from adventure.replay(adventure.cfg(), $1, $2, $3, $4, $5)", [B.floors[fl], run.stats, run.skills, run.seed, JSON.stringify(g.log)])).rows[0];
