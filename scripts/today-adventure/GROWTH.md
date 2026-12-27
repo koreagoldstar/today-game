@@ -23,7 +23,7 @@
 |---|---|
 | `node scripts/today-adventure/test-server.js` | 예전 규칙 전부 · 화면 계산 = 서버 계산 |
 | `node scripts/today-adventure/test-grow.js` | 새 성장 · 잠금 · 중복 · 확률 · 복구 · 사본 |
-| `node scripts/today-adventure/test-upgrade.js` | 운영 중인 옛 서버(0717ec2)에 새 SQL 을 두 번 올려도 기존 캐릭터가 그대로 |
+| `node scripts/today-adventure/test-upgrade.js` | 운영 중인 옛 서버(b828edf, 다음 배포 뒤에는 그 커밋으로)에 새 SQL 을 두 번 올려도 기존 캐릭터가 그대로 |
 | `node scripts/test-today-adventure.js` | 예전 화면 전부 + 새 직업 (이름을 주면 그것만) |
 | `node scripts/test-today-adventure-grow.js` | 새 화면 전부 (휴대폰 · 태블릿 · PC) |
 | `node scripts/test-monitor.js` | 모니터실 |
@@ -42,3 +42,11 @@
 - 화면: 이전 Vercel 배포로 돌린다.
 - 서버: 이전 커밋의 `schema.sql` 과 `config.sql` 을 다시 올린다. 새 표와 칸은 남아 있어도 된다. **성기사 · 무투가를 고른 사람과 신화(등급 5) 장비가 생긴 뒤에는 옛 화면이 그 값을 모르므로, 되돌리기보다 고쳐서 다시 올린다.**
 - 한 사람: `select adventure.restore(user_id, week);`
+
+## 월드 확장 (사냥터 20곳 · 레벨 80)
+- 지역 5 × 사냥터 4. 번호 f = zone * 4 + spot, 그림 이름 = `forest1` ~ `temple4`. 이름 · 레벨 · 여는 조건은 `balance.js` 의 `fields`, 땅 모양은 `art/fields.py`(그리는 법은 `field.py`).
+- 몬스터 120종: 0~39 원래, 40~79 떠돌이(원래 그림 + 빛깔), 80~99 정예(kind 1, e1~e20), 100~119 희귀(kind 2, r1~r20, 모델은 `art/mobs4.py`). 자동 사냥은 보통 몬스터만 잡는다.
+- 희귀 몬스터가 나타나는 때(`rare_at`)와 잡은 수는 서버가 정한다. 표 `explore` 한 줄 = 한 번 열린 사냥터.
+- 여는 조건은 서버 `zone_open` · `field_open`, 화면 `zoneWhy` · `fieldWhy` 두 곳에 있다. 같이 고친다. `characters.old_zone` = 확장 전에 이미 들어갈 수 있던 지역(레벨을 다시 묻지 않음).
+- 예전 화면과 함께 쓸 수 없게 바꾸면 `balance.js` 의 `version` 을 올린다. 서버가 다른 번호의 화면은 아무것도 바꾸지 않고 새로고침하게 한다.
+- 굽기: `blender ... art/fields.py -- <이름>` → `art/pack.py <이름>`. 광산에서 달리는 수레가 있는 맵은 `cart` 그림이 꼭 있어야 한다.

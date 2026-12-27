@@ -240,7 +240,7 @@ input[type="text"] { width: 100%; min-height: 48px; border-radius: 10px; border:
 #area { display: block; width: auto; max-width: 100%; max-height: 58dvh; margin: 0 auto 6px; border-radius: 12px; border: 3px solid #b98d58; cursor: pointer; touch-action: manipulation; }
 .key { font-size: 13px; } .key i { display: inline-block; width: 12px; height: 12px; margin: 0 4px 0 8px; border-radius: 50%; border: 2px solid #fff; outline: 1px solid #846549; background: var(--c); vertical-align: -1px; } .key + p { font-size: 13px; }
 .wm-info h3 { font-size: 18px; font-weight: 400; color: var(--gold); } .wm-info p { line-height: 1.4; word-break: keep-all; } .modal .wm-info .btns { margin-top: 8px; }
-@media (min-width: 700px) { .modal.map .modal-box { max-width: 800px; } .wmap { display: grid; grid-template-columns: auto minmax(220px, 1fr); gap: 18px; align-items: center; } .wm { width: min(400px, 60dvh); } }
+@media (min-width: 700px) { .modal.map .modal-box { max-width: 800px; } .wmap { display: grid; grid-template-columns: auto minmax(220px, 1fr); gap: 18px; align-items: start; } .wm { position: sticky; top: 0; width: min(400px, 60dvh); } }
 /* 대화 · 상점 · 여는 이야기 */
 .modal.low { align-items: end; background: linear-gradient(transparent 45%, rgba(24, 18, 12, .6)); padding-bottom: calc(env(safe-area-inset-bottom) + 18px); }
 .modal.low .modal-box { max-width: 560px; } .modal.low .modal-in { overflow: visible; }
@@ -361,3 +361,10 @@ input[type="text"] { width: 100%; min-height: 48px; border-radius: 10px; border:
 .code { margin: 10px 0; padding: 12px 6px; border-radius: 12px; border: 2.5px dashed #b98d58; background: #fffdf5; font-size: 22px; letter-spacing: 1px; user-select: text; -webkit-user-select: text; } .code.small { font-size: 18px; padding: 7px; }
 .t-code { min-height: 44px; margin-top: 4px; padding: 0 12px; font-size: 15px; text-decoration: underline; text-underline-offset: 4px; text-shadow: 0 1px 4px #000; }
 .adv-lite .it.r5 { filter: none; } @media (prefers-reduced-motion: reduce) { .it.r5::after { animation: none; } }
+/* 세계 지도: 지역마다 사냥터 넷 */
+.spots { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; } .spots button { position: relative; min-height: 44px; padding: 4px 6px; border-radius: 11px; border: 2px solid #c69a4e; background: rgba(255, 250, 230, .7); color: #4a2a10; font: inherit; font-size: 14px; line-height: 1.2; touch-action: manipulation; }
+.spots small { display: block; font-size: 11px; color: #7a4a16; } .spots .on { background: #ffe28a; border-color: #a8641c; } .spots .lock:not(.on) { background: rgba(120, 108, 100, .25); color: #5d5048; border-color: #a0948a; } .spots .dot::after { content: ""; position: absolute; top: 3px; right: 3px; width: 12px; height: 12px; border-radius: 50%; background: #ff4a5e; border: 2px solid #fff; }
+.book { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0; } .book figure { margin: 0; padding: 4px 2px; border-radius: 10px; background: rgba(120, 84, 50, .12); border: 2px solid transparent; font-size: 12px; line-height: 1.2; text-align: center; word-break: keep-all; } .book .k1 { border-color: #c77bff; } .book .k2 { border-color: #f0b429; }
+.book figure div { position: relative; height: 62px; margin-bottom: 2px; } .book small { display: block; font-size: 11px; opacity: .8; } .book .unseen canvas { filter: brightness(0) opacity(.45); }
+.bar.ex { margin: 6px 0; } .bar.ex i { background: linear-gradient(#ffe9a0, #f0b429 50%, #cf8a1a); } .bar.ex span { color: #fff; } .fq { text-align: left; }
+.modal .wm-info .btns { position: sticky; bottom: 0; z-index: 2; padding-top: 6px; background: linear-gradient(transparent, #fbf0d6 25%); }

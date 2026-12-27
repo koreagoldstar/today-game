@@ -36,8 +36,8 @@ const { open } = require("./local-db.js");
           if (!upd(await call(u, "finish", { run: r.data.run.id, log: b.log })).data.win) break;
         }
       }
-      const top = [4, 3, 2, 1, 0].find((z) => me.level >= B.zones[z].minLevel && me.floors >= z * 10);
-      if (top !== me.hunt.zone) { upd(await call(u, "zone", { zone: top })); if (me.hunt.eff < 60 && top) upd(await call(u, "zone", { zone: top - 1 })); }
+      // 들어갈 수 있는 가장 센 사냥터로. 버거우면 한 칸 아래로
+      for (let f = 19; f > me.hunt.zone * 4 + me.hunt.spot; f--) if (me.level >= B.fields[f].minLevel && upd(await call(u, "zone", { zone: f >> 2, spot: f & 3 })).ok) { if (me.hunt.eff < 60 && f) upd(await call(u, "zone", { zone: (f - 1) >> 2, spot: (f - 1) & 3 })); break; }
       for (let f = me.floors; f < 50 && me.power >= B.floors[f].power * 0.92; f = me.floors) {
         r = upd(await call(u, "enter", { dungeon: Math.floor(f / 10), floor: (f % 10) + 1 }));
         if (!r.ok) break;
@@ -51,7 +51,7 @@ const { open } = require("./local-db.js");
       if (d === 1) console.log(`  첫날 ${s + 1}번째 접속 끝: Lv${me.level} ${me.floors}층 전투력 ${me.power}`);
       await skip(s === per - 1 ? 9 * 3600 : (14.2 * 3600) / Math.max(1, per - 1) - 900);
     }
-    if (d < 6 || d % 4 === 0) console.log(`${d}일: Lv${me.level} · ${me.floors}층 · 전투력 ${me.power} · 골드 ${me.gold} · 지역 ${me.hunt.zone + 1} 효율 ${me.hunt.eff}% · 처치 ${me.kills}${me.mats ? ` · 탑 ${me.tower.best} · 재료 ${me.mats} · 연구 ${me.research} · 펫 ${me.pets.length}` : ""} · 장비 ${Object.values(me.equip).map((e) => e.r + "+" + e.plus).join(" ")} · 승 ${wins} 패 ${losses}`);
+    if (d < 6 || d % 4 === 0) console.log(`${d}일: Lv${me.level} · ${me.floors}층 · 전투력 ${me.power} · 골드 ${me.gold} · 사냥터 ${B.fields[me.hunt.zone * 4 + me.hunt.spot].name} 효율 ${me.hunt.eff}% · 처치 ${me.kills}${me.mats ? ` · 탑 ${me.tower.best} · 재료 ${me.mats} · 연구 ${me.research} · 펫 ${me.pets.length}` : ""} · 장비 ${Object.values(me.equip).map((e) => e.r + "+" + e.plus).join(" ")} · 승 ${wins} 패 ${losses}`);
   }
   console.log(((Date.now() - last) / 1000).toFixed(0) + "초");
   process.exit();

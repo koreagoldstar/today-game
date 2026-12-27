@@ -42,7 +42,8 @@
     return made.data.session;
   }
 
-  async function send(action, payload, req) {
+  async function send(action, body, req) {
+    const payload = { ...body, v: window.ADV_BALANCE.version };
     // 같은 요청 번호로 다시 보내니, 답만 못 받은 경우에도 두 번 지급되지 않는다
     for (let i = 0; ; i++) {
       const { data, error, status } = await sb.rpc("adv_call", { action, req, payload });

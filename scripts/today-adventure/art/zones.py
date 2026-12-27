@@ -26,8 +26,8 @@ THEMES = {
                    road=[(-2, -30), (-1.6, -21), (1.0, -14), (.5, -8), (0, -3), (0, 3), (-.5, 9), (1.2, 15), (1.6, 21), (0, 30)], side=[(0, 0), (5, 0), (9.6, 1.0), (17, 0)], side2=[(0, 0), (-5, 0), (-9.6, -1.0), (-17, 0)],
                    river=[(-18, -10.6), (-11, -12.4), (-5, -11.4), (.7, -12.0), (6, -11.4), (11, -12.6), (18, -10)], bridge=(.8, -12.0)),
 }
-T = THEMES[NAME]
-env.land(*(T[k] for k in ("road", "side", "side2", "river", "bridge")))
+T = THEMES.get(NAME)  # 숲(forest)은 env.py 의 것을 쓴다
+if T: env.land(*(T[k] for k in ("road", "side", "side2", "river", "bridge")))
 if NAME == "crypt": env.PLANK[:] = ["#8a8398", "#575070"]; env.LAMP[:] = ["#453f5c", "#6d6690", "#b0ffc0", "#7ff0a8"]
 if NAME == "lava": env.PLANK[:] = ["#7a5f60", "#43333c"]; env.LAMP[:] = ["#3a2c36", "#6b4a4c", "#ffb84a", "#ff7a3a"]
 if NAME == "temple": env.PLANK[:] = ["#f4ecdc", "#c9b48c"]; env.LAMP[:] = ["#d8a848", "#f6e2a8", "#bff6ff", "#fff0b0"]
@@ -170,7 +170,7 @@ def tracks():
 
 
 # ───────── 소품: 광산 ─────────
-RK = {"mine": ("#5d5668", "#a89eaa"), "crypt": ("#565070", "#a19ab4"), "lava": ("#3d2f38", "#7d625f"), "temple": ("#b9aa90", "#f0e6d2")}[NAME]
+RK = {"mine": ("#5d5668", "#a89eaa"), "crypt": ("#565070", "#a19ab4"), "lava": ("#3d2f38", "#7d625f"), "temple": ("#b9aa90", "#f0e6d2"), "forest": ("#6f7568", "#c2c4a8")}[NAME]
 def rk(s, seed, loc, moss=None, cuts=26): return boulder("rk", s, rgb(RK[0]), rgb(RK[1]), seed, None, loc, cuts, moss)
 
 
@@ -481,8 +481,9 @@ SETS = {
     "crypt": dict(pine1=lambda: pinec(2, 1, "#2a4458", "#6f9a94"), pine2=lambda: pinec(7, .82, "#33405e", "#7f8fae"), dead1=lambda: deadtree(1), dead2=lambda: deadtree(4, 1.05, ("#4a3a78", "#a88ad0")), grave1=lambda: grave(0), grave2=lambda: grave(1), grave3=lambda: grave(2), candles=candles, coffin=coffin, fence=ironfence, rock1=lambda: rk((.45, .38, .34), 5, (0, 0, .20)), house=lambda: turned(tomb, -36)),
     "lava": dict(col1=lambda: columns(2), col2=lambda: columns(8, .72), wall1=lambda: wall(5), spike1=lambda: spike(3), spike2=lambda: spike(9), dead1=lambda: deadtree(2, .95), ribs=ribs, brazier=brazier, cry1=lambda: crystals(5, "#c4302a", "#ffd08a", .8), rock1=lambda: rk((.48, .40, .36), 5, (0, 0, .20)), house=lambda: turned(tower, 32)),
     "temple": dict(pillar=pillar, broken=lambda: pillar(True), cyp1=lambda: cypress(3), cyp2=lambda: cypress(8, .8), bloom1=lambda: oak(12, "#d8a04a", "#fff0b0", .92, True), statue=statue, banner=banner, urn=urn, brazier=brazier, bush1=lambda: bush(3, ("#5f8f5a", "#cfe08a"), "#ffd86a"), house=lambda: turned(shrine, -36)),
-}[NAME]
-env.PROPS.update(SETS); env.PROPS["monument"] = monument_
+}.get(NAME, {})
+env.PROPS.update(SETS)
+if NAME != "forest": env.PROPS["monument"] = monument_
 NEW = [*SETS, "monument", "lantern", "railf"]
 env.SOLID.update(wall1=1.05, wall2=1.0, stalag1=.6, stalag2=.6, cry1=.5, cry2=.45, cart=.62, frame=0, crates=.55, goldore=.5, shrooms=.3, house=1.95, pine1=.45, pine2=.4, dead1=.4, dead2=.4, grave1=.42, grave2=.4, grave3=.42, candles=.42, coffin=.7, rock1=.5, col1=.95, col2=.9, spike1=.6, spike2=.6, ribs=1.0, brazier=.42, pillar=.5, broken=.62, cyp1=.45, cyp2=.4, bloom1=.5, statue=.72, banner=.2, urn=.35, bush1=.5)
 PLAN = {  # 손으로 놓은 것 · 빽빽한 테두리 · 빈터에 흩뿌릴 것
@@ -490,7 +491,7 @@ PLAN = {  # 손으로 놓은 것 · 빽빽한 테두리 · 빈터에 흩뿌릴 �
     "crypt": ([("house", 5.6, 6.0), ("grave1", -4.8, 5.0), ("grave2", -6.3, 5.0), ("grave3", -7.8, 5.0), ("grave2", -4.8, 7.0), ("grave1", -6.3, 7.0), ("grave1", -7.8, 7.0), ("fence", -9.0, 5.2), ("coffin", 3.9, 12.6), ("candles", 3.2, 3.9), ("candles", -4.4, -5.0), ("dead1", 5.2, -4.8), ("dead2", -6.4, -6.6), ("dead2", 7.6, 14.0), ("grave3", 7.0, -7.2), ("grave1", 8.5, -7.4)], ["pine1", "pine1", "pine2", "pine2", "dead1", "dead2"], ["grave1", "grave2", "grave3", "dead1", "rock1", "candles", "rock1", "coffin"]),
     "lava": ([("house", -5.6, 6.0), ("brazier", -3.0, 5.2), ("brazier", 4.6, 4.4), ("ribs", 5.6, -5.6), ("ribs", -6.4, -9.8), ("spike1", -5.0, -4.6), ("cry1", 5.0, 7.2), ("dead1", 7.6, 3.4), ("dead1", -7.6, 15.0), ("spike2", 7.4, -11.5), ("cry1", -4.6, -13.5)], ["col1", "col1", "col2", "col2", "wall1", "spike1", "spike2"], ["spike1", "spike2", "rock1", "cry1", "dead1", "rock1", "brazier"]),
     "temple": ([("house", 5.8, 6.4), ("statue", -3.6, 5.2), ("statue", 2.6, 8.4), ("pillar", -4.6, -3.2), ("pillar", 4.6, -3.2), ("pillar", -4.6, 3.0), ("broken", 4.6, 2.9), ("banner", -2.0, -6.2), ("banner", 2.8, -6.2), ("urn", -2.6, 8.6), ("urn", 2.9, 5.0), ("brazier", -6.6, 8.0), ("bloom1", -8.0, 11.5), ("bloom1", 7.0, -8.0), ("broken", -6.6, -7.4), ("bloom1", 6.6, 14.0)], ["cyp1", "cyp1", "cyp2", "bloom1", "pillar", "cyp2", "bush1"], ["bush1", "urn", "broken", "cyp2", "bush1", "brazier"]),
-}[NAME]
+}.get(NAME, {})
 
 
 WILD = {  # 쉼터 가운데 넷 · 둘레 · 작은 숲
@@ -498,7 +499,7 @@ WILD = {  # 쉼터 가운데 넷 · 둘레 · 작은 숲
     "crypt": (("coffin", "dead2", "candles", "grave1"), ("grave1", "candles", "grave2", "grave3"), ("pine1", "pine2", "dead1", "dead2", "pine2")),
     "lava": (("ribs", "brazier", "cry1", "spike1"), ("brazier", "spike2", "cry1", "rock1"), ("col1", "col2", "spike1", "spike2", "dead1")),
     "temple": (("statue", "pillar", "bloom1", "statue"), ("pillar", "urn", "broken", "bush1"), ("cyp1", "cyp2", "bloom1", "cyp1", "bush1")),
-}[NAME]
+}.get(NAME, {})
 
 
 def layout():

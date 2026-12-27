@@ -41,8 +41,13 @@
     crystalgolem: { v: 1, r: 1.8, h: 218, fx: "puff", tint: 0x8fe4ff, sh: 2.8 }, lich: { v: 1, r: 1.8, h: 250, fx: "puff", tint: 0x7dffb0, sh: 2.0 },
     ifrit: { v: 1, r: 1.8, h: 262, fx: "drop", tint: 0xff8a2a, sh: 2.1 }, elderdragon: { v: 1, r: 1.9, h: 215, fx: "claw", tint: 0xffe27a, sh: 3.0 },
   };
+  // 정예(e) · 희귀(r) 몬스터는 이 몬스터처럼 움직인다. 키는 그림에서 잰다
+  const LIKE = { e: "rabbit mushroom wolf golem skeleton golem skeleton golem zombie skeleton ironguard cursed golem wolf fireknight ashmage golem wolf dragonguard darkknight".split(" "), r: "slime mushroom rabbit fox bat bug ironguard bug ghost bat ghost skeleton fireslime firebat babydragon bug slime babydragon babydragon ancient".split(" ") };
+  const kindOf = (art, f) => KIND[art] || { ...KIND[LIKE[art[0]][art.slice(1) - 1]], h: -f["idle-0-0"][5] };
   // 사냥터 이름(지역 순서)과 그곳의 공기: 떨어지는 잎 · 떠다니는 빛 · 등불 · 가운데 기념물 · 햇살 · 땅 밖의 바탕색
+  // 땅 이름 = 지역 이름 + 번호 (mine1 …). 지역마다 사냥터가 넷이다
   const AREA = ["forest", "mine", "crypt", "lava", "temple"];
+  const areaOf = (zone, spot = 0) => AREA[zone] + (spot + 1), zoneOf = (name) => AREA.indexOf(name.slice(0, -1)), fieldOf = (name) => zoneOf(name) * 4 + +name.slice(-1) - 1, airOf = (name) => AIR[name] || AIR[name.slice(0, -1)];
   const AIR = {
     forest: { bg: 0x3f7a4a, leaf: 0xffffff, dust: [0xfff3b0, 0xffffff], lamp: 0xffd070, gem: 0x7ff0ff, ray: 1 },
     mine: { bg: 0x4a4456, leaf: 0, dust: [0x8fe4ff, 0xe0c8ff], lamp: 0xffd070, gem: 0x7fdcff, ray: 0.5 },
@@ -59,7 +64,7 @@
   /** 프레임 그림 한 명: 위치 · 방향 · 동작 */
   class Actor {
     constructor(sc, key, frames, counts, sh) {
-      Object.assign(this, { sc, key, frames, counts, x: 0, y: 0, z: 0, d: 0, flip: false, t: 0, anim: "idle", loop: true, dur: 1, flash: 0, path: [] });
+      Object.assign(this, { sc, key, frames, counts, tone: 0xffffff, x: 0, y: 0, z: 0, d: 0, flip: false, t: 0, anim: "idle", loop: true, dur: 1, flash: 0, path: [] });
       this.shadow = sc.add.image(0, 0, "w-shadow").setDepth(2).setScale(sh);
       this.im = sc.add.image(0, 0, key);
       this.sh = sh;
@@ -91,14 +96,15 @@
       const X = this.x * PX, Y = -this.y * PX * this.sc.se;
       this.im.setPosition(X, Y - this.z).setDepth(D0 + Y);
       this.shadow.setPosition(X, Y).setScale(this.sh * max(0.45, 1 - this.z / 500));
-      if (this.flash > 0 && (this.flash -= dt) <= 0) this.im.clearTint();
+      if (this.halo) this.halo.setPosition(X, Y - 8);
+      if (this.flash > 0 && (this.flash -= dt) <= 0) this.im.setTint(this.tone);
     }
     hit() { this.flash = 0.08; this.im.setTintFill(0xffffff); if (!["atk", "shoot", "cast", "skill", "punch", "kick"].includes(this.anim) || !this.busy) this.play("hit", 0.22); }
     get sx() { return this.x * PX; }
     get sy() { return -this.y * PX * this.sc.se - this.z; }
-    show(v) { this.im.setVisible(v); this.shadow.setVisible(v); return this; }
-    alpha(v) { this.im.setAlpha(v); this.shadow.setAlpha(v); }
-    destroy() { this.im.destroy(); this.shadow.destroy(); if (this.plate) this.plate.destroy(); }
+    show(v) { this.im.setVisible(v); this.shadow.setVisible(v); if (this.halo) this.halo.setVisible(v); return this; }
+    alpha(v) { this.im.setAlpha(v); this.shadow.setAlpha(v); if (this.halo) this.halo.setAlpha(v * 0.55); }
+    destroy() { this.im.destroy(); this.shadow.destroy(); if (this.plate) this.plate.destroy(); if (this.halo) this.halo.destroy(); }
   }
 
   class World extends Phaser.Scene {
@@ -119,6 +125,14 @@
       const ray = this.textures.createCanvas("w-ray", 256, 8), q = ray.getContext(), lg = q.createLinearGradient(0, 0, 256, 0);
       lg.addColorStop(0, "rgba(255,246,200,0)"); lg.addColorStop(0.5, "rgba(255,246,200,1)"); lg.addColorStop(1, "rgba(255,246,200,0)");
       q.fillStyle = lg; q.fillRect(0, 0, 256, 8); ray.refresh();
+      const gl = this.textures.createCanvas("w-glow", 256, 192), gq = gl.getContext(), gg = gq.createRadialGradient(128, 128, 0, 128, 128, 126);
+      gg.addColorStop(0, "rgba(255,255,255,1)"); gg.addColorStop(0.3, "rgba(255,255,255,.42)"); gg.addColorStop(0.65, "rgba(255,255,255,.1)"); gg.addColorStop(1, "rgba(255,255,255,0)");
+      gq.setTransform(1, 0, 0, 0.75, 0, 0); gq.fillStyle = gg; gq.fillRect(0, 0, 256, 256); gl.refresh();
+      const fa = this.textures.createCanvas("w-fall", 64, 128), fq = fa.getContext(); // 폭포 물줄기 (위아래로 이어진다)
+      fq.fillStyle = "rgba(120,205,235,.85)"; fq.fillRect(0, 0, 64, 128);
+      for (let i = 0; i < 46; i++) { const x = random() * 64, y = random() * 128, l = rnd(20, 70), w2 = rnd(1, 4); fq.fillStyle = `rgba(${random() < 0.7 ? "240,253,255" : "60,150,200"},${rnd(0.25, 0.8)})`; fq.fillRect(x, y, w2, l); fq.fillRect(x, y - 128, w2, l); }
+      const fe = fq.createLinearGradient(0, 0, 64, 0); fe.addColorStop(0, "rgba(0,0,0,0)"); fe.addColorStop(0.2, "#000"); fe.addColorStop(0.8, "#000"); fe.addColorStop(1, "rgba(0,0,0,0)");
+      fq.globalCompositeOperation = "destination-in"; fq.fillStyle = fe; fq.fillRect(0, 0, 64, 128); fa.refresh(); // 양옆은 부드럽게
       const ar = this.textures.createCanvas("w-arrow", 64, 20), w = ar.getContext();
       w.lineWidth = 4; w.strokeStyle = "#6b4128"; w.beginPath(); w.moveTo(6, 10); w.lineTo(48, 10); w.stroke();
       w.fillStyle = "#ff7a5c"; w.strokeStyle = "#5b2b1e"; w.lineWidth = 1.5; w.beginPath(); w.moveTo(2, 3); w.lineTo(16, 10); w.lineTo(2, 17); w.closePath(); w.fill(); w.stroke();
@@ -137,6 +151,7 @@
         dust: em("puff", { speed: { min: 8, max: 34 }, lifespan: 420, scale: { start: 0.17, end: 0.02 }, alpha: { start: 0.55, end: 0 }, tint: 0xe9d9b8 }, 9),
         drop: em("drop", { speed: { min: 80, max: 190 }, angle: { min: 200, max: 340 }, lifespan: 520, scale: { start: 0.34, end: 0.08 }, gravityY: 520 }),
         leaf: em("leaf", { speed: { min: 60, max: 170 }, lifespan: 700, scale: { start: 0.26, end: 0.08 }, gravityY: 200, rotate: { min: -180, max: 180 } }),
+        ember: em("spark", { speedX: { min: -10, max: 12 }, speedY: { min: -46, max: -20 }, lifespan: 900, scale: { start: 0.2, end: 0 }, tint: 0xffb04a, blendMode: "ADD" }),
         spark: em("spark", { speed: { min: 20, max: 100 }, lifespan: 800, scale: { start: 0.55, end: 0 }, blendMode: "ADD", gravityY: -60 }),
       };
       const im = (n, d) => this.add.image(0, 0, "fx-" + n).setVisible(false).setDepth(d);
@@ -164,9 +179,57 @@
       this.booted = true;
     }
     /** 땅 한 곳(town · AREA)을 읽어 그려 둔다. 숲 소품은 마을에서도 함께 쓴다 */
+    /** 살아 있는 배경: 깊은 바닥 · 횃불과 수정 빛 · 폭포 · 물방울 · 오가는 광차. 화면 밖의 것은 쉰다 */
+    scenery(m, map, deep, name, keep) {
+      const Y = (y, z = 0) => -(y * map.se + z * map.ce) * PX;
+      if (deep && !this.textures.exists("w-deep-" + name)) this.textures.addImage("w-deep-" + name, deep);
+      m.deep = deep ? keep(this.add.tileSprite(0, 0, 64, 64, "w-deep-" + name).setDepth(-5)) : null;
+      m.glows = (map.lights || []).map(([x, y, z, r, c, k, kind]) => {
+        const tint = parseInt(c.slice(1), 16), fire = kind === "fire", X = x * PX, y0 = Y(y, z);
+        const im = keep(this.add.image(X, y0, "w-glow").setBlendMode("ADD").setTint(tint).setDepth(fire ? D0 + Y(y) + 2 : 5)), s = (r * PX * (fire ? 0.9 : 1.15)) / 128;
+        return { im, s, fire, kind, k: fire ? 0.42 : kind === "gem" ? 0.3 : 0.24, t: random() * 9, v: fire ? 1 : rnd(0.7, 1.3), x: X, y: y0 };
+      });
+      m.falls = (map.falls || []).map(([x, y, h, w, hot]) => {
+        const H = h * map.ce * PX, im = keep(this.add.tileSprite(x * PX, Y(y) + 6, w * PX, H, "w-fall").setTileScale((w * PX) / 64, 1.6).setOrigin(0.5, 1).setDepth(6).setAlpha(0.92).setTint(hot ? 0xff8a2a : 0xffffff));
+        keep(this.add.particles(x * PX, Y(y), "fx-puff", { x: { min: -w * 36, max: w * 36 }, lifespan: 700, speedY: { min: -40, max: -8 }, speedX: { min: -26, max: 26 }, scale: { start: 0.1, end: 0.34 }, alpha: { start: 0.5, end: 0 }, tint: hot ? 0xffb050 : 0xe8fbff, frequency: 90 }).setDepth(7));
+        return { im, hot };
+      });
+      m.drips = map.drips || [];
+      if (map.cart) { m.track = map.cart; m.cart = keep(this.add.image(0, 0, "w-props-" + name, "cart")); const f = map.frames.cart; m.cart.setOrigin(-f[4] / f[2], -f[5] / f[3]); m.ride = 0; }
+    }
+    stepScenery(dt, cx, cy) {
+      const L = cx - this.vw / 2, T = cy - this.vh / 2, seen = (x, y, r) => x + r > L && x - r < L + this.vw && y + r > T && y - r < T + this.vh, lite = this.api.lite;
+      if (this.deep) this.deep.setPosition(cx, cy).setSize(this.vw + 8, this.vh + 8).setTilePosition(cx * 0.62, cy * 0.62); // 멀리 있는 바닥은 천천히 따라온다
+      for (const g of this.glows || []) {
+        const on = seen(g.x, g.y, g.s * 128);
+        if (g.im.visible !== on) g.im.setVisible(on);
+        if (!on) continue;
+        g.t += dt * g.v;
+        const f = g.fire ? 0.82 + sin(g.t * 11) * 0.07 + sin(g.t * 23.7) * 0.06 + sin(g.t * 5.1) * 0.05 : 0.72 + sin(g.t * 1.5) * 0.28;
+        g.im.setAlpha(g.k * f).setScale(g.s * (0.92 + f * 0.1));
+        if (g.fire && !lite && random() < dt * 2.2) { this.em.ember.explode(1, g.x + rnd(-6, 6), g.y - 14); }
+      }
+      for (const f of this.falls || []) f.im.tilePositionY -= dt * (f.hot ? 60 : 260);
+      if (this.drips && this.drips.length && !lite && random() < dt * 1.5) {
+        const near = this.drips.filter(([x, y]) => seen(x * PX, -y * PX * this.se, 60)), p = near[floor(random() * near.length)];
+        if (p) {
+          const x = p[0] * PX + rnd(-50, 50), y = -p[1] * PX * this.se + rnd(-20, 30), d = this.add.image(x, y - 420, "fx-drop").setScale(0.1, 0.2).setTint(0xbfefff).setDepth(D0 + y).setAlpha(0.8);
+          this.tweens.add({ targets: d, y, duration: 520, ease: "Quad.In", onComplete: () => { d.destroy(); const r = this.add.image(x, y, "fx-ring").setTint(0xbfefff).setScale(0.02).setDepth(4).setAlpha(0.8); this.tweens.add({ targets: r, scaleX: 0.16, scaleY: 0.09, alpha: 0, duration: 480, onComplete: () => r.destroy() }); } });
+        }
+      }
+      if (this.cart) { // 광차: 끝에서 잠깐 쉬고 되돌아온다
+        const P = this.track, len = P.slice(1).map((p, i) => hypot(p[0] - P[i][0], p[1] - P[i][1])), all = len.reduce((a, b) => a + b, 0), wait = 5, go = all / 3.2, m = this.maps[this.place];
+        m.ride = (m.ride + dt) % ((go + wait) * 2);
+        const q = m.ride % (go + wait), run = min(1, q / go), e = run * run * (3 - 2 * run); let d = (m.ride < go + wait ? e : 1 - e) * all, i = 0;
+        while (i < len.length - 1 && d > len[i]) d -= len[i++];
+        const k = d / len[i], x = (P[i][0] + (P[i + 1][0] - P[i][0]) * k) * PX, y = -(P[i][1] + (P[i + 1][1] - P[i][1]) * k) * PX * this.se;
+        this.cart.setPosition(x, y - (run < 1 ? abs(sin(q * 14)) * 1.6 : 0)).setDepth(D0 + y);
+        if (run < 1 && random() < dt * 8 && seen(x, y, 80)) this.em.dust.explode(1, x + rnd(-30, 30), y);
+      }
+    }
     async build(name) {
       const size = await SPR.json(name), cols = round((size.w * PX) / 1200), rows = Math.ceil((size.h * size.se * PX) / 1200);
-      const [map, props, base, wood, ...ground] = await Promise.all([SPR.json(name), SPR.image(name + "-props"), SPR.json(name === "town" ? "forest" : name), SPR.image((name === "town" ? "forest" : name) + "-props"),
+      const [map, props, base, wood, deep, ...ground] = await Promise.all([SPR.json(name), SPR.image(name + "-props"), SPR.json(name === "town" ? "forest" : name), SPR.image((name === "town" ? "forest" : name) + "-props"), size.deep ? SPR.image(name + "-deep") : null,
         ...Array.from({ length: cols * rows }, (_, i) => SPR.image(`${name}-ground-${i % cols}-${floor(i / cols)}`))]);
       const folk = name === "town" ? await Promise.all(Object.keys(FOLK).map(async (n) => [n, await SPR.sheet("npc-" + n)])) : [];
       if (this.maps[name]) return this.maps[name];
@@ -177,15 +240,17 @@
       m.tiles = ground.map((im, i) => ({ im, k: `w-g-${name}${i}`, x: -m.half.x + (i % cols) * 1200, y: -m.half.y + floor(i / cols) * 1200, o: null }));
       const from = name === "town" ? "forest" : name;
       for (const [n, im, f] of [[from, wood, base.frames], [name, props, map.frames]]) if (!this.textures.exists("w-props-" + n)) this.addAtlas("w-props-" + n, im, f);
-      m.props = map.props.map(([n, x, y]) => {
+      m.props = map.props.map(([n, x, y, tint]) => {
         const own = map.frames[n], f = own || base.frames[n], Y = -y * PX * se;
         const im = keep(this.add.image(x * PX, Y, "w-props-" + (own ? name : from), n).setOrigin(-f[4] / f[2], -f[5] / f[3]).setDepth(D0 + Y));
+        if (tint) im.setTint(parseInt(tint, 16));
         return { n, x, y, im, l: x * PX + f[4], t: Y + f[5], r: x * PX + f[4] + f[2], b: Y - 10, tall: f[3] > 130 && n !== "monument" && n !== "fountain" };
       });
-      m.lamps = m.props.filter((p) => p.n === "lantern").flatMap((p) => [-1, 1].map((s) => keep(this.add.image((p.x + 0.38 * s) * PX, -p.y * PX * se - 104, "fx-orb").setBlendMode("ADD").setTint(AIR[name].lamp).setDepth(6601).setAlpha(0))));
+      m.lamps = m.props.filter((p) => p.n === "lantern").flatMap((p) => [-1, 1].map((s) => keep(this.add.image((p.x + 0.38 * s) * PX, -p.y * PX * se - 104, "fx-orb").setBlendMode("ADD").setTint(airOf(name).lamp).setDepth(6601).setAlpha(0))));
       const R = map.river;
-      keep(this.add.particles(0, 0, "fx-spark", { lifespan: 900, alpha: this.fade, scale: { min: 0.1, max: 0.34 }, blendMode: "ADD", frequency: 70, emitZone: { type: "random", source: { getRandomPoint: (v) => { const p = R[floor(random() * R.length)]; v.x = (p[0] + rnd(-0.9, 0.9)) * PX; v.y = -(p[1] + rnd(-0.8, 0.8)) * PX * se; return v; } } } }).setDepth(4));
-      m.gem = name !== "town" ? keep(this.add.image(0, -150, "fx-orb").setBlendMode("ADD").setTint(AIR[name].gem).setDepth(D0 + 1)) : null;
+      if (R.length) keep(this.add.particles(0, 0, "fx-spark", { lifespan: 900, alpha: this.fade, scale: { min: 0.1, max: 0.34 }, blendMode: "ADD", frequency: 70, emitZone: { type: "random", source: { getRandomPoint: (v) => { const p = R[floor(random() * R.length)]; v.x = (p[0] + rnd(-0.9, 0.9)) * PX; v.y = -(p[1] + rnd(-0.8, 0.8)) * PX * se; return v; } } } }).setDepth(4));
+      m.gem = map.props.some((p) => p[0] === "monument") && name !== "town" ? keep(this.add.image(0, -150, "fx-orb").setBlendMode("ADD").setTint(airOf(name).gem).setDepth(D0 + 1)) : null;
+      this.scenery(m, map, deep, name, keep);
       m.folk = folk.map(([n, s]) => {
         const k = "w-npc-" + n;
         this.addAtlas(k, s.img, s.frames);
@@ -200,9 +265,9 @@
       Object.assign(this, m);
       this.keepOneIsland();
       m.free = this.free; m.cells = this.cells;
-      // 지역과 지역을 잇는 길: 북쪽 끝 = 다음 지역, 남쪽 끝 = 앞 지역 (숲은 마을)
-      const zi = AREA.indexOf(name), S = this.cells.map((k) => this.spot(k)).filter((s) => abs(s.x) < 7 && abs(s.y) < map.h / 2 - 10), end = (d) => S.reduce((a, b) => (d * b.y - abs(b.x) * 0.3 > d * a.y - abs(a.x) * 0.3 ? b : a));
-      m.exits = zi < 0 ? [] : [[zi - 1, -1], ...(zi < 4 ? [[zi + 1, 1]] : [])].map(([to, d]) => {
+      // 사냥터와 사냥터를 잇는 길: 북쪽 끝 = 다음 사냥터, 남쪽 끝 = 앞 사냥터 (햇살 초원은 마을)
+      const zi = name === "town" ? -1 : fieldOf(name), S = this.cells.map((k) => this.spot(k)).filter((s) => abs(s.x) < 7 && abs(s.y) < map.h / 2 - 10), end = (d) => S.reduce((a, b) => (d * b.y - abs(b.x) * 0.3 > d * a.y - abs(a.x) * 0.3 ? b : a));
+      m.exits = zi < 0 ? [] : [[zi - 1, -1], ...(zi < B.fields.length - 1 ? [[zi + 1, 1]] : [])].map(([to, d]) => {
         const p = end(d), X = p.x * PX, Y = -p.y * PX * se;
         keep(this.add.image(X, Y - 26, "fx-orb").setBlendMode("ADD").setTint(d > 0 ? 0xffd76a : 0x7fd8ff).setScale(3.4 / FX, 2.6 / FX).setDepth(D0 + Y - 1));
         const ring = keep(this.add.image(X, Y, "fx-ring").setTint(d > 0 ? 0xffd76a : 0x7fd8ff).setScale(0.62 / FX, 0.38 / FX).setDepth(1));
@@ -243,11 +308,11 @@
       this.via = null; this.stay = e || null;
       if (this.hero) Object.assign(this.hero, s, { path: [] });
       this.snap = true;
-      const air = AIR[name], c = this.look_(s.x * PX, -s.y * PX * this.se);
+      const air = airOf(name), c = this.look_(s.x * PX, -s.y * PX * this.se);
       this.airLeaf.setVisible(!!air.leaf).setParticleTint(air.leaf || 0xffffff);
       this.airDust.ops.tint.loadConfig({ tint: air.dust });
       this.ray = air.ray;
-      this.cameras.main.setBackgroundColor(air.bg);
+      this.cameras.main.setBackgroundColor(this.map.bg || air.bg);
       if (name !== "town") for (const k of Object.keys(this.maps)) if (k !== name && k !== "town") this.drop(k);
       if (this.vw) await this.stream(...c);
       return this.place === name;
@@ -256,9 +321,9 @@
     drop(name) {
       this.maps[name].objs.forEach((o) => o.destroy());
       delete this.maps[name];
-      const z = AREA.indexOf(name), gone = [...B.mobs.filter((m) => m.zone === z).map((m) => m.art), B.bosses[z].art].map((a) => "w-" + a);
-      if (z) gone.push("w-props-" + name);
-      gone.forEach((k) => this.textures.exists(k) && this.textures.remove(k));
+      const gone = [...B.fields[fieldOf(name)].mobs.map((i) => B.mobs[i].art), ...B.bosses.map((b) => b.art), "deep-" + name, "props-" + name].map((a) => "w-" + a);
+      gone.forEach((k) => k !== (this.pet && this.pet.key) && this.textures.exists(k) && this.textures.remove(k));
+      SPR.forget(name);
     }
     /** 이 자리를 볼 때 카메라의 가운데: 땅 밖은 보이지 않게 */
     look_(x, y) {
@@ -371,10 +436,13 @@
       p.tick(dt);
     }
     async mob(id, x, y) {
-      const art = (id >= B.bossId ? B.bosses[id - B.bossId] : B.mobs[id]).art, key = "w-" + art, s = await SPR.sheet(art);
+      const D = id >= B.bossId ? B.bosses[id - B.bossId] : B.mobs[id], art = D.art, z = (D.size || 100) / 100, key = "w-" + art, s = await SPR.sheet(art);
       if (!this.textures.exists(key)) this.addAtlas(key, s.img, s.frames);
-      const K = KIND[art], m = new Actor(this, key, s.frames, MN, K.sh);
-      Object.assign(m, { id, K, boss: id >= B.bossId, x, y, home: { x, y }, st: "idle", wait: rnd(0.5, 3), cool: rnd(0.5, 1.2), hp: 1, a: 0 });
+      const k = kindOf(art, s.frames), K = { ...k, h: k.h * z, r: k.r * (D.kind ? 1.15 : 1) }, m = new Actor(this, key, s.frames, MN, K.sh * z);
+      m.im.setScale(z);
+      if (D.tint) m.im.setTint((m.tone = parseInt(D.tint.slice(1), 16)));
+      if (D.kind) m.halo = this.add.image(0, 0, "w-glow").setBlendMode("ADD").setTint(D.kind === 1 ? 0xff9a3a : 0xffe98a).setScale(K.sh * z * 0.95).setDepth(4); // 정예 · 희귀는 발밑이 빛난다
+      Object.assign(m, { id, K, D, boss: id >= B.bossId, x, y, home: { x, y }, st: "idle", wait: rnd(0.5, 3), cool: rnd(0.5, 1.2), hp: 1, a: 0 });
       m.t = random();
       m.look(rnd(-1, 1), -random());
       m.play("idle", rnd(0.9, 1.3), true);
@@ -455,11 +523,12 @@
       } else { this.em[k].setParticleTint(m.K.tint); this.em[k].explode(heavy ? 18 : 6, x, y); }
     }
     kill(m, coins) {
+      if (m.zone) { m.zone.destroy(); m.zone = null; }
       m.dead = true; m.hp = 0; m.path = [];
       m.play("die", 0.55);
       this.time.delayedCall(420, () => this.em.puff.explode(m.boss ? 26 : 8, m.sx, m.sy - (m.boss ? 60 : 16)));
       this.tweens.addCounter({ from: 1, to: 0, delay: m.boss ? 900 : 560, duration: 380, onUpdate: (t) => m.im.active && m.alpha(t.getValue()), onComplete: () => { m.gone = true; } });
-      if (coins) for (let i = 0; i < (m.boss ? 14 : 3); i++) {
+      if (coins) for (let i = 0; i < (m.boss ? 14 : m.D.kind ? 9 : 3); i++) {
         const c = this.add.image(m.sx, m.sy - 30, "fx-coin").setScale(0.22);
         this.drops.push({ c, x: m.sx, y: m.sy, vx: rnd(-90, 90), vy: rnd(-30, 40), h: 30, vh: rnd(150, 260), t: 0 });
       }
@@ -625,32 +694,46 @@
     // ───────── 사냥 ─────────
     async hunt(info) {
       await this.ready;
-      const to = (this.want = AREA[info.zone]);
+      const to = (this.want = areaOf(info.zone, info.spot));
       if (this.place !== to) { this.mode = "idle"; await this.enter(to); if (this.place !== to || this.want !== to || this.mode === "fight") return; this.fit(); }
-      if (this.mode === "hunt" && this.h.info.zone === info.zone) { this.h.info = info; this.h.idx %= info.mobs.length; return; }
+      if (this.mode === "hunt" && this.h.at_ === to) { if (this.h.info !== info) this.luck(info); this.h.info = info; this.h.idx %= info.mobs.length; return; }
       this.clearMobs();
       this.mode = "hunt";
-      this.h = { info, idx: info.idx % info.mobs.length, at: 0, cool: 0 };
+      this.h = { info, idx: info.idx % info.mobs.length, at: 0, cool: 0, at_: to };
+      this.luck(info);
       this.target = null; this.manual = 0; this.resting = false;
       this.dusk.setAlpha(0);
-      // 이 지역의 몬스터를 레벨 순으로: 남쪽 길 앞이 가장 약하고 북쪽으로 갈수록 세다
-      this.kinds = B.mobs.map((m, id) => ({ id, lv: m.lv, z: m.zone })).filter((m) => m.z === info.zone).sort((a, b) => a.lv - b.lv).map((m) => m.id);
+      // 이 사냥터의 몬스터를 레벨 순으로: 남쪽 길 앞이 가장 약하고 북쪽으로 갈수록 세다. 정예는 곳곳에 하나씩
+      const all = B.fields[fieldOf(to)].mobs;
+      this.kinds = all.filter((i) => !B.mobs[i].kind).sort((a, b) => B.mobs[a].lv - B.mobs[b].lv);
+      this.elite = all.find((i) => B.mobs[i].kind === 1); this.rare = all.find((i) => B.mobs[i].kind === 2);
       this.homes = [];
       for (let i = 0; i < this.kinds.length * B.field.each; i++) this.spawn(this.kinds[i % this.kinds.length], 3);
+      for (let i = 0; i < B.field.elites; i++) this.spawn(this.elite, 9);
+    }
+    /** 희귀 몬스터가 나타날 때를 서버가 알려 준 대로 맞춘다. 방금 잡았으면 다음 소식까지 기다린다 */
+    luck(info) { this.h.rareAt = info.rareIn == null ? Infinity : max(this.t + info.rareIn + 2, this.h.rareNo || 0); }
+    async lucky() {
+      this.h.rareAt = Infinity;
+      const m = await this.spawn(this.rare, 4, 11);
+      if (!m) return;
+      this.light(m.x * PX, -m.y * PX * this.se); this.boom(m.x * PX, -m.y * PX * this.se - 40, 1.8);
+      this.em.spark.explode(40, m.x * PX, -m.y * PX * this.se - 40); this.em.star.explode(20, m.x * PX, -m.y * PX * this.se - 60);
+      this.api.emit("rare", m.id);
     }
     /** 그 몬스터가 사는 띠의 가운데 (y) */
-    band(id) { return ((this.kinds.indexOf(id) / (this.kinds.length - 1)) * 2 - 1) * (this.map.h / 2 - 11); }
+    band(id) { return B.mobs[id].kind ? 0 : ((this.kinds.indexOf(id) / (this.kinds.length - 1)) * 2 - 1) * (this.map.h / 2 - 11); }
     /** near 밖에 새 몬스터를 놓는다. far 가 있으면 사는 곳과 상관없이 모험가 가까이 */
     async spawn(id, near = 7, far = 0) {
       const gen = this.gen, h = this.hero || { x: 0, y: -2.6 }, mid = this.band(id);
-      const beside = (q, r) => this.homes.filter((o) => o.id === id && hypot(o.x - q.x, o.y - q.y) < r);
-      const pack = far ? null : this.homes.find((o) => o.id === id && beside(o, 4).length < 3); // 두세 마리씩 무리 지어 산다
+      const lone = !!B.mobs[id].kind, beside = (q, r) => this.homes.filter((o) => o.id === id && hypot(o.x - q.x, o.y - q.y) < r);
+      const pack = far || lone ? null : this.homes.find((o) => o.id === id && beside(o, 4).length < 3); // 두세 마리씩 무리 지어 산다
       let best = null;
       for (let i = 0; i < 160 && !best; i++) {
         const g = pack && i < 80 && { x: pack.x + rnd(-2.6, 2.6), y: pack.y + rnd(-2.6, 2.6) };
         if (g && !this.open(g.x, g.y)) continue;
         const s = g || this.spot(this.cells[floor(random() * this.cells.length)]), d = hypot(s.x - h.x, s.y - h.y);
-        if (d < near || (far ? d > far : abs(s.y - mid) > 8) || hypot(s.x, s.y) < 5.5 || this.exits.some((e) => hypot(e.x - s.x, e.y - s.y) < 3.5) || this.homes.some((o) => hypot(o.x - s.x, o.y - s.y) < (g ? 1.3 : 2))) continue;
+        if (d < near || (far ? d > far : lone ? beside(s, 18).length : abs(s.y - mid) > 13) || hypot(s.x, s.y) < 5.5 || this.exits.some((e) => hypot(e.x - s.x, e.y - s.y) < 3.5) || this.homes.some((o) => hypot(o.x - s.x, o.y - s.y) < (g ? 1.3 : 2))) continue;
         best = s;
       }
       best = best || this.spot(this.cells[floor(random() * this.cells.length)]);
@@ -660,15 +743,16 @@
       if (gen !== this.gen) return m.destroy();
       m.home = home;
       this.mobs.push(m);
+      if (lone) m.tick(0);
       return m;
     }
     /** 이 몬스터와 싸운다 (맞힌 횟수는 몬스터마다 기억) */
-    aim(m) { if (this.target !== m) { this.h.swing = 0; this.h.cool = max(this.h.cool, 0.12); } this.target = m; this.manual = 0; this.hero.path = []; }
+    aim(m) { if (m.D.kind && this.api.autoHunt()) this.api.emit("handy"); if (this.target !== m) { this.h.swing = 0; this.h.cool = max(this.h.cool, 0.12); } this.target = m; this.manual = 0; this.hero.path = []; }
     /** 공격 단추: 가장 가까운 몬스터에게 */
     attack() {
       if (this.mode === "town" && this.hero) return this.meet([...this.folk].sort((a, b) => hypot(a.x - this.hero.x, a.y - this.hero.y) - hypot(b.x - this.hero.x, b.y - this.hero.y))[0]);
       if (this.mode !== "hunt" || !this.hero || (this.target && !this.target.dead)) return;
-      const H = this.hero, near = this.mobs.filter((m) => !m.dead).sort((a, b) => hypot(a.x - H.x, a.y - H.y) - hypot(b.x - H.x, b.y - H.y))[0];
+      const H = this.hero, near = this.mobs.filter((m) => !m.dead && !(m.D.kind && this.api.autoHunt())).sort((a, b) => hypot(a.x - H.x, a.y - H.y) - hypot(b.x - H.x, b.y - H.y))[0];
       if (near) this.aim(near);
     }
     pickTarget() {
@@ -709,6 +793,7 @@
         if (this.stay === e) { if (d > 1.6) this.stay = null; }
         else if (d < 0.8 && this.manual > 0) { this.stay = e; H.path = []; this.keys = {}; this.api.emit("exit", e.to); return; } // 직접 걸어 들어갔을 때만
       }
+      if (this.t > h.rareAt && !this.mobs.some((m) => m.D.kind === 2)) this.lucky();
       let foes = 0;
       const wide = max(this.vw, this.vh / this.se) / PX / 2 + 3;
       for (const m of this.mobs) if (m.far !== (m.far = !m.dead && hypot(m.x - H.x, m.y - H.y) > wide && m !== this.target)) m.show(!m.far);
@@ -763,8 +848,8 @@
       // 자동 사냥의 박자는 자동이 고르는 몬스터를 잡았을 때만 넘긴다
       if (h.info.mobs.includes(T.id)) { h.at = max(0, h.at - h.info.ms[h.idx]); h.idx = (h.idx + 1) % h.info.mobs.length; }
       if (this.target === T) this.target = null;
-      const zone = h.info.zone;
-      this.time.delayedCall(7000, () => this.mode === "hunt" && this.h.info.zone === zone && this.spawn(T.id));
+      if (T.D.kind === 2) { h.rareNo = this.t + B.explore.rareSec[0] - 20; h.rareAt = Infinity; return; }
+      this.time.delayedCall(T.D.kind ? 40000 : 7000, () => this.mode === "hunt" && this.h === h && this.spawn(T.id));
     }
     // ───────── 사냥터 스킬 (다시 쓰기 시간 · 마나는 던전과 같은 값) ─────────
     kit() { return B.jobs[this.job].skills; }
@@ -789,7 +874,7 @@
       else if (this.can(0) && T.hp > 0.4) this.h.next = 0;
     }
     /** 한꺼번에 맞는 몬스터: 전사는 내 둘레, 궁수 · 마법사는 목표 둘레 */
-    around(T, r = 2.2) { const c = (this.range && T) || this.hero; return this.mobs.filter((m) => !m.dead && (m === T || hypot(m.x - c.x, m.y - c.y) < r)); }
+    around(T, r = 2.2) { const c = (this.range && T) || this.hero; const auto = this.api.autoHunt(); return this.mobs.filter((m) => !m.dead && !(m.D.kind && auto) && (m === T || hypot(m.x - c.x, m.y - c.y) < r)); }
     unleash(i, T) {
       const H = this.hero, k = this.kit()[i], lv = this.api.stats().skills[i], power = (k.mul + k.mulUp * (lv - 1)) / 1000;
       this.sk.mp -= this.cost(i); this.sk.cd[i] = floor(k.cd * (1 - this.ex("flow") / 1000)); this.big = 1 + 0.05 * (lv - 1);
@@ -845,8 +930,31 @@
     }
     /** 싸움을 걸면 곁에 있던 같은 무리도 함께 덤빈다 (레벨 1·2 는 혼자) */
     rouse(T) {
-      const pack = B.mobs[T.id].lv < 3 ? [] : this.mobs.filter((m) => m !== T && m.id === T.id && !m.dead && m.st !== "foe" && hypot(m.x - T.x, m.y - T.y) < 4.5).slice(0, B.field.foes - 1);
+      const pack = B.mobs[T.id].lv < 3 || T.D.kind ? [] : this.mobs.filter((m) => m !== T && m.id === T.id && !m.dead && m.st !== "foe" && hypot(m.x - T.x, m.y - T.y) < (T.D.way === 3 ? 6 : 4.5)).slice(0, B.field.foes - 1);
       for (const m of [T, ...pack]) { m.st = "foe"; m.path = []; m.re = 0; m.cool = rnd(0.1, 0.35); }
+    }
+    /** 멀리서 쏘는 몬스터의 구슬: 맞는 자리에서 벗어나면 피한다 */
+    spit(m) {
+      const H = this.hero, x = H.x, y = H.y, o = this.add.image(m.sx, m.sy - m.K.h * 0.6, "fx-orb").setTint(m.K.tint).setScale(0.55).setDepth(6080);
+      this.tweens.add({ targets: o, x: H.sx, y: H.sy - 50, duration: 420, onComplete: () => { o.destroy(); if (this.mode === "hunt" && !m.dead && hypot(H.x - x, H.y - y) < 0.75) this.hurt(m); } });
+    }
+    /** 정예의 큰 기술: 바닥에 붉은 원이 차오르면 밖으로 나가야 한다 */
+    slam(m, d, dt) {
+      if (m.boil) {
+        m.path = []; m.boil -= dt; const p = 1 - max(0, m.boil) / 1.3;
+        m.zone.setAlpha(0.35 + p * 0.5).setScale((1.7 / FX) * (0.55 + p * 0.45), (1.7 / FX) * this.se * (0.55 + p * 0.45));
+        if (m.boil > 0) return true;
+        m.boil = 0; m.zone.destroy(); m.zone = null; m.play("atk", 0.5);
+        this.cameras.main.shake(200, 0.008); this.em.puff.explode(18, m.sx, m.sy); this.boom(m.sx, m.sy - 20, 1.8);
+        if (d < 2.15) { this.hurt(m); this.hurt(m); }
+        return true;
+      }
+      m.wrath = (m.wrath ?? 3) - dt;
+      if (m.wrath > 0 || d > 2.4) return false;
+      m.wrath = 6; m.boil = 1.3; m.play("idle", 0.5, true);
+      m.zone = this.add.image(m.sx, m.sy, "fx-warn").setDepth(3).setAlpha(0);
+      const im = m.im; im.once("destroy", () => m.zone && m.zone.destroy());
+      return true;
     }
     notice(m) { this.number(m.sx, m.sy - m.K.h - 6, "!", "#ff8a5a", 34); }
     /** 몬스터의 하루: 어슬렁 → 알아채고 → 쫓아와 → 때린다 → 멀어지면 돌아간다 */
@@ -857,10 +965,14 @@
       const H = this.hero, d = hypot(H.x - m.x, H.y - m.y);
       if (m.st === "foe") {
         if (d > 6 && m !== this.target) { m.st = "idle"; m.path = this.route(m, m.home); return; }
-        if (d > m.K.r + 0.1) {
+        if (m.D.kind === 1 && this.slam(m, d, dt)) return;
+        const far = m.D.way === 2 && !m.D.kind ? 2.9 : m.K.r;
+        if (m.D.way === 1 && d > 1.8 && d < 4.5 && (m.rush = (m.rush || 0) - dt) <= 0) { m.rush = 4; m.go = 0.7; this.em.puff.explode(6, m.sx, m.sy); } // 돌진
+        m.go = (m.go || 0) - dt;
+        if (d > far + 0.1) {
           m.re = (m.re || 0) - dt;
-          if (m.re <= 0) { m.re = 0.35; const s = H.x < m.x ? 1 : -1; m.path = this.clear(m, H) ? [{ x: H.x + s * m.K.r * 0.95, y: H.y + (m === this.target ? 0.1 : 0.5) }] : this.route(m, H); }
-          this.walk(m, dt, m.K.v * 1.15);
+          if (m.re <= 0) { m.re = 0.35; const s = H.x < m.x ? 1 : -1; m.path = this.clear(m, H) ? [{ x: H.x + s * far * 0.95, y: H.y + (m === this.target ? 0.1 : 0.5) }] : this.route(m, H); }
+          this.walk(m, dt, m.K.v * (m.go > 0 ? 3.2 : 1.15));
           return;
         }
         m.path = [];
@@ -870,12 +982,13 @@
         if (m.cool <= 0) {
           m.cool = 1.15;
           m.play("atk", 0.55);
+          if (far > 2) { this.time.delayedCall(260, () => this.mode === "hunt" && !m.dead && this.spit(m)); return; }
           this.time.delayedCall(290, () => { if (this.mode === "hunt" && !m.dead && hypot(this.hero.x - m.x, this.hero.y - m.y) < m.K.r + 0.6) { this.hurt(m); } });
         }
         return;
       }
       // 레벨 1·2 와 나보다 많이 약한 몬스터는 먼저 덤비지 않는다. 나보다 센 몬스터는 멀리서도 알아챈다
-      const lv = B.mobs[m.id].lv, eye = lv < 3 || lv < st.level - 6 ? 0 : lv > st.level ? 3.2 : 2.3;
+      const lv = B.mobs[m.id].lv, eye = lv < 3 || m.D.kind === 2 || (m.D.kind && this.api.autoHunt()) || lv < st.level - 6 ? 0 : lv > st.level ? 3.2 : 2.3;
       if (d < eye && foes < B.field.foes && !this.resting) { this.rouse(m); this.notice(m); m.look(H.x - m.x, (H.y - m.y) * this.se); return; }
       if (this.walk(m, dt, m.K.v * 0.6)) return;
       if (m.anim !== "idle") m.play("idle", rnd(0.95, 1.3), true);
@@ -890,7 +1003,7 @@
       await this.ready;
       this.clearMobs();
       this.mode = "fight";
-      await this.enter(AREA[zone] || AREA[(battle.run.floor - 1) % 5]); // 탑은 층마다 다른 곳
+      await this.enter(areaOf(zone < 5 ? zone : (battle.run.floor - 1) % 5, zone < 5 ? floor(((battle.run.floor || 10) - 1) / 3) : (battle.run.floor - 1) % 4)); // 함께 보스(0층)는 보스 방 · 탑은 층마다 다른 곳
       if (battle.over) return; // 길을 여는 사이에 나갔다
       this.target = null; this.keys = {};
       const f = (this.fb = { b: battle, acc: 0, onEnd, hold: 0.7, until: 0, hitAt: 0 }), A = this.arena, H = this.hero;
@@ -942,7 +1055,7 @@
         if (m.path.length) this.walk(m, dt, 4.2); else if (!m.busy) { m.look(-1, 0, true); m.play("idle", m.src.stun > 0 ? 3 : 1.1, true); }
         m.hp = m.src.hp / m.max;
         if (m.src.charge > 0) { charge = m; m.x = m.base.x + rnd(-0.03, 0.03); m.im.setTint(sin(this.t * 22) > 0 ? 0xff9a8a : 0xffffff); m.red = true; }
-        else if (m.red) { m.red = false; m.x = m.base.x; m.im.clearTint(); }
+        else if (m.red) { m.red = false; m.x = m.base.x; m.im.setTint(m.tone); }
       }
       this.fx.warn.setVisible(!!charge);
       if (charge) this.fx.warn.setPosition(charge.sx, charge.sy - charge.K.h - 34).setScale(((1.3 + sin(this.t * 18) * 0.15) * 1.2) / FX);
@@ -974,7 +1087,7 @@
         }
       } else if (e.k === "hurt") {
         if (m) {
-          m.im.clearTint();
+          m.im.setTint(m.tone);
           m.play("atk", e.heavy ? 0.7 : 0.5); m.t = 0.2;
           if (!m.boss) { m.x = H.x + min(0.9, (m.base.x - H.x) * 0.72); m.path = [{ ...m.base }]; }
           if (!e.miss) this.ouch(m, e.heavy);
@@ -1039,6 +1152,7 @@
       this.rays.forEach((r, i) => r.setPosition(cx + [-0.32, 0.02, 0.4][i] * this.vw + sin(this.t * 0.13 + i * 2) * 60, cy).setAlpha(this.ray * (this.mode === "fight" ? 0.02 : 0.075) + sin(this.t * 0.4 + i) * 0.025));
       const lite = this.api.lite;
       if (this.rays[0].visible === lite) { this.rays.forEach((r) => r.setVisible(!lite)); this.airDust.setVisible(!lite); }
+      this.stepScenery(dt, cx, cy);
       this.airLeaf.setPosition(cx, cy); this.airDust.setPosition(cx, cy);
       this.dusk.setPosition(cx, cy).setSize(this.vw + 80, this.vh + 80); this.dark.setPosition(cx, cy).setSize(this.vw + 80, this.vh + 80);
       if (this.gem) this.gem.setScale(0.95 + sin(this.t * 1.7) * 0.12).setAlpha(0.5 + sin(this.t * 1.7) * 0.15);
@@ -1070,11 +1184,13 @@
       }
       // 가까운 몬스터의 레벨과 이름: 회색 = 쉬움 · 흰색 = 알맞음 · 주황 = 조금 셈 · 빨강 = 위험
       const my = this.api.stats().level;
-      if (this.mode === "hunt") for (const m of this.mobs) {
-        const on = !m.dead && !m.far && m !== T && hypot(m.x - H.x, m.y - H.y) < 6;
+      const put = []; // 가까운 것부터 적고, 겹치는 이름은 접어 둔다
+      if (this.mode === "hunt") for (const m of [...this.mobs].sort((a, b) => (b.D.kind || 0) - (a.D.kind || 0) || hypot(a.x - H.x, a.y - H.y) - hypot(b.x - H.x, b.y - H.y))) {
+        const on = !m.dead && !m.far && m !== T && (m.D.kind || hypot(m.x - H.x, m.y - H.y) < 6) && !put.some((q) => abs(q.sx - m.sx) < 104 && abs(q.sy - m.sy) < 19);
         if (!on) { if (m.plate) m.plate.setVisible(false); continue; }
-        const d = B.mobs[m.id], c = this.danger(d.lv - my);
-        if (!m.plate) m.plate = this.add.text(0, 0, `Lv.${d.lv} ${d.name}`, { fontFamily: font, fontSize: "14px", color: c, stroke: "#2b1d33", strokeThickness: 4 }).setOrigin(0.5).setResolution(2).setDepth(6999);
+        put.push(m);
+        const d = B.mobs[m.id], c = d.kind === 2 ? "#ffe45c" : this.danger(d.lv - my);
+        if (!m.plate) m.plate = this.add.text(0, 0, `${["", "정예 ", "희귀 "][d.kind || 0]}Lv.${d.lv} ${d.name}`, { fontFamily: font, fontSize: "14px", color: c, stroke: "#2b1d33", strokeThickness: 4 }).setOrigin(0.5).setResolution(2).setDepth(6999);
         else if (m.plate.style.color !== c) m.plate.setColor(c);
         m.plate.setVisible(true).setPosition(m.sx, m.sy + 14);
       }

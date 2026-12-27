@@ -54,7 +54,7 @@ if (process.argv.includes("--jobs")) {
     // 전사가 반쯤 이기는 자리를 찾아 견준다
     let L = Math.max(1, f.lv - 9), g = 0;
     const mk = (j) => hero(L, g, 125, j);
-    while (L < 50 && rate(mk(0), f, true, 30)[0] < 0.5) (g < 10 && g < L / 5 ? g++ : L++);
+    while (L < B.maxLevel && rate(mk(0), f, true, 30)[0] < 0.5) (g < 10 && g < L / 5 ? g++ : L++);
     const w = J5.map((j) => rate(mk(j), f, true, 80)), m = B.mobs[f.d * 4 + 1];
     const kill = J5.map((j) => { const s = mk(j).stats, hit = ((s.atk * s.atk) / (s.atk + m.def)) * (1 + (s.crit * 0.7) / 1000); return (Math.ceil(m.hp / hit) * 100) / s.aspd; });
     w.forEach((q, j) => { sum[j] += q[0]; hunt[j] += kill[j] / kill[0]; });
@@ -67,7 +67,7 @@ const out = [];
 for (const f of B.floors) {
   let hit = null;
   for (let q = 0; q <= 60 && !hit; q++) {
-    const L = Math.max(1, Math.min(50, f.lv - 9 + Math.floor(q / 4)));
+    const L = Math.max(1, Math.min(B.maxLevel, f.lv - 9 + Math.floor(q / 4)));
     const h = hero(L, Math.min(10, (q % 4) * 1 + Math.floor(L / 12) + Math.max(0, Math.floor((q - 20) / 6))), f.lv < 8 ? 105 : 125);
     const [w, sec] = rate(h, f);
     if (w >= 0.65) hit = { L, p: h.power, w, sec, no: rate(h, f, false, 20)[0] };

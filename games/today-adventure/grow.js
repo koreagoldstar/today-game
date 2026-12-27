@@ -13,7 +13,7 @@ window.ADV_GROW = (K) => {
   const MAT = ["dust", "crystal", "essence", "note", "petbit"];
   const mats = (m, have) => (m || []).some((n) => n > 0) ? `<span class="mats">${m.map((n, i) => (n > 0 ? `<span class="${have && me().mats[i] < n ? "down" : ""}"><i>${ic(MAT[i])}</i>${num(n)}</span>` : "")).join("")}</span>` : "";
   const enough = (m, gold = 0) => m.every((n, i) => me().mats[i] >= n) && me().gold >= gold;
-  const mobGold = (lv) => B.mobs.filter((m) => m.lv <= lv).sort((a, b) => b.lv - a.lv)[0].gold;
+  const mobGold = (lv) => B.mobs.filter((m) => m.lv <= lv && !m.kind).sort((a, b) => b.lv - a.lv)[0].gold;
   const kills = (n, lv = me().level) => mobGold(lv) * n; // 서버의 kill_gold 와 같다
   const cost = (m, gold) => `${mats(m, true)}${gold ? ` · <span class="${me().gold < gold ? "down" : ""}">${short(gold)}골드</span>` : ""}`;
   const bar = () => `<button type="button" class="card mats-bar" data-mats aria-label="재료 설명">${mats5()}</button>`;
@@ -35,7 +35,7 @@ window.ADV_GROW = (K) => {
     if (keep && !opts.some((o) => o[0] === keep)) keep = null;
     const rr = [0, G.reroll.crystal[i.r] * (keep ? G.reroll.lock : 1), 0, 0, 0], rg = kills(G.reroll.goldKills, i.lv);
     return `${i.trans ? `<p class="goldt">${"★".repeat(i.trans)} 초월 ${i.trans}단계 · 주 능력치 +${i.trans * G.trans.pct}%</p>` : ""}
-      ${i.uniq != null ? `<div class="set"><b>보스 전용 효과</b><small class="up">${fx(G.uniques[i.uniq].x)}</small></div>` : ""}
+      ${i.uniq != null ? `<div class="set"><b>전용 장비 효과</b><small class="up">${fx(G.uniques[i.uniq].x)}</small></div>` : ""}
       ${opts.length ? `<div class="opts">${opts.map(([k, v]) => `<button type="button" class="${keep === k ? "on" : ""}" ${many ? `data-do="keep" data-k="${k}" aria-pressed="${keep === k}"` : "disabled"}>${FXN[k]} <b>+${val(k, v)}</b>${many ? `<small>${keep === k ? "그대로 둘게요" : "고정"}</small>` : ""}</button>`).join("")}</div>` : ""}
       ${setOf(i) ? setCard(i.set) : ""}
       ${i.plus < B.item.plusMax && i.rate < 100 ? `<button type="button" class="chip ${dust ? "on" : ""}" data-do="dust" aria-pressed="${dust}">장비 가루 ${(i.plus + 1) * G.dust.base}개로 성공 확률 +${G.dust.pct}%</button>` : ""}
@@ -53,7 +53,7 @@ window.ADV_GROW = (K) => {
   }
   const rate = (i) => Math.min(100, i.rate + (useDust(i) ? G.dust.pct : 0));
   /** 얻었을 때 능력치 밑에 붙는 한 줄 */
-  const extra = (i) => (i.opts || []).map(([k, v]) => `<br><span class="up">${FXN[k]} +${val(k, v)}</span>`).join("") + (i.uniq != null ? `<br><span class="goldt">보스 전용 · ${fx(G.uniques[i.uniq].x)}</span>` : i.set != null ? `<br><span class="goldt">${G.sets[i.set].name} 세트</span>` : "");
+  const extra = (i) => (i.opts || []).map(([k, v]) => `<br><span class="up">${FXN[k]} +${val(k, v)}</span>`).join("") + (i.uniq != null ? `<br><span class="goldt">전용 장비 · ${fx(G.uniques[i.uniq].x)}</span>` : i.set != null ? `<br><span class="goldt">${G.sets[i.set].name} 세트</span>` : "");
   const useDust = (i) => dust && on() && i.rate < 100;
   const itemDo = (find, again, close) => ({
     keep: (b) => { keep = keep === b.dataset.k ? null : b.dataset.k; again(); },
@@ -72,10 +72,10 @@ window.ADV_GROW = (K) => {
   // ── 대장간 ──
   let mk = { set: 0, slot: 0 }, cut = new Set([0, 1]);
   const scrap = () => K.bag.filter((i) => cut.has(i.r) && !i.lock && i.diff <= 0 && i.set == null && i.uniq == null && !i.plus);
-  const zoneOk = (z) => me().level >= B.zones[z].minLevel && me().floors >= B.zones[z].needBoss * 10;
+  const zoneOk = (z) => (me().level >= B.zones[z].minLevel || z <= me().oldZone) && me().floors >= B.zones[z].needBoss * 10;
   function forge() {
     const c = G.craft, gold = kills(c.goldKills), list = scrap(), sum = list.reduce((a, i) => a.map((n, k) => n + gain(i)[k]), [0, 0, 0, 0, 0]);
-    return `${bar()}<div class="card"><h3>한꺼번에 분해하기</h3><p class="muted">지금 장비보다 약하고 강화하지 않은 것만 골라요. 잠근 장비 · 세트 · 보스 전용은 빼 둬요.</p>
+    return `${bar()}<div class="card"><h3>한꺼번에 분해하기</h3><p class="muted">지금 장비보다 약하고 강화하지 않은 것만 골라요. 잠근 장비 · 세트 · 전용 장비는 빼 둬요.</p>
         <div class="wrap" style="margin:8px 0">${[0, 1, 2, 3].map((r) => `<button type="button" class="chip ${cut.has(r) ? "on" : ""}" data-cut="${r}" aria-pressed="${cut.has(r)}">${B.rarities[r].name}</button>`).join("")}</div>
         <button type="button" class="btn gold wide" data-scrap ${list.length ? "" : "disabled"}><span>${list.length ? `${list.length}개 분해 → ${mats(sum)}` : "분해할 장비가 없어요"}</span></button></div>
       <div class="card"><h3>세트 장비 만들기</h3><div class="scroll-x" style="margin-bottom:8px">${G.sets.map((s, z) => `<button type="button" class="chip ${mk.set === z ? "on" : ""} ${zoneOk(z) ? "" : "lock"}" data-mkset="${z}">${s.name}</button>`).join("")}</div>
@@ -96,15 +96,18 @@ window.ADV_GROW = (K) => {
   // ── 도감 ──
   let dex = null, page = 0;
   const keyName = (k, j) => (k >= 900 ? G.uniques[k - 900].name : k >= 800 ? `${G.sets[Math.floor((k - 800) / 10)].name} ${B.slots[k % 10].name}` : `${B.rarities[k % 10].name} ${K.itemName({ slot: Math.floor(k / 10) % 10, tier: Math.floor(k / 100) }, j)}`);
+  let bk = null;
+  const pages = () => `<div class="scroll-x" style="margin-bottom:8px">${["1단계", "2단계", "3단계", "4단계", "5단계", "세트", "전용 장비", "몬스터"].map((t, i) => `<button type="button" class="chip ${page === i ? "on" : ""}" data-page="${i}">${t}</button>`).join("")}</div>`;
   function codex() {
+    if (page === 7) { bk = bk ?? me().hunt.zone * 4 + me().hunt.spot; const met = Object.values(me().explore).reduce((n, x) => n + x[3].length, 0); return `<div class="card"><h3>몬스터 도감 ${met} / ${B.mobs.length}</h3><p class="muted">직접 잡은 몬스터가 채워져요. 자동 사냥으로 잡은 것도 세요.</p></div>${pages()}<div class="scroll-x" style="margin-bottom:8px">${B.fields.map((f, i) => `<button type="button" class="chip ${bk === i ? "on" : ""}" data-bk="${i}">${f.name}</button>`).join("")}</div><div class="card">${K.book(bk)}<p class="muted">${B.fields[bk].name} · 정예 ${num((me().explore[bk] || [0, 0])[1])}마리 · 희귀 ${num((me().explore[bk] || [0, 0, 0])[2])}마리 잡음</p></div>`; }
     if (!dex) { dex = { have: {}, firsts: [], wait: 1 }; NET.ask("codex").then((r) => { dex = r && r.ok ? r.data : null; if (dex && view.bag === "codex") K.redraw(); }); }
     const n = me().codex, at = G.codex.at, step = at.filter((v) => v <= n).length, next = at[step];
     const cell = (key, art, r, label) => { const c = dex.have[key]; return `<div class="it r${r} ${c ? "" : "empty"}" style="--c:${B.rarities[r].color}" role="img" aria-label="${keyName(key)} ${c ? `${c}번 얻음` : "아직 없음"}">${art}${dex.firsts.includes(key) ? "<em>★</em>" : ""}<b>${c ? (label || "×" + short(c)) : "?"}</b></div>`; };
     const grid = page < 5 ? B.slots.map((s, i) => `<p class="muted">${s.names && i ? s.names[page] : B.jobs[me().job || 0].weapons[page]}</p><div class="six">${B.rarities.map((_, r) => (r === 5 && page < G.mythicTier ? "<span></span>" : cell(page * 100 + i * 10 + r, K.itemArt(i, page), r))).join("")}</div>`).join("")
       : page === 5 ? G.sets.map((s, z) => `<p class="muted">${s.name}</p><div class="six">${B.slots.map((_, i) => cell(800 + z * 10 + i, K.itemArt(i, z), 3)).join("")}</div>`).join("")
-      : `<div class="six">${G.uniques.map((u, i) => cell(900 + i, K.itemArt(u.slot, i), 4)).join("")}</div>${G.uniques.map((u, i) => `<p><b>${dex.have[900 + i] ? u.name : "???"}</b> <span class="muted">${B.bosses[i].name}에게서만 나와요</span></p>`).join("")}`;
+      : `<div class="six">${G.uniques.map((u, i) => cell(900 + i, K.itemArt(u.slot, i % 5), 4)).join("")}</div>${G.uniques.map((u, i) => `<p><b>${dex.have[900 + i] ? u.name : "???"}</b> <span class="muted">${i < 5 ? B.bosses[i].name : B.zones[i - 5].name + "의 희귀 몬스터"}에게서만 나와요</span></p>`).join("")}`;
     return `<div class="card"><h3>장비 도감 ${n}칸</h3><p>${step ? `지금 받는 힘: ${fx(Object.fromEntries(Object.entries(G.codex.x).map(([k, v]) => [k, v * step])))}` : "새 장비를 얻을 때마다 저절로 한 칸씩 채워져요."}</p><p class="muted">${next ? `${next}칸을 채우면 ${fx(G.codex.x)}` : "모든 보너스를 받았어요!"} · 팔거나 분해해도 남아요 · ★ 는 이 세상에서 내가 처음 찾은 것</p></div>
-      <div class="scroll-x" style="margin-bottom:8px">${["1단계", "2단계", "3단계", "4단계", "5단계", "세트", "보스 전용"].map((t, i) => `<button type="button" class="chip ${page === i ? "on" : ""}" data-page="${i}">${t}</button>`).join("")}</div>${dex.wait ? '<p class="none">도감을 펼치는 중…</p>' : `<div class="card dex">${grid}</div>`}`;
+      ${pages()}${dex.wait ? '<p class="none">도감을 펼치는 중…</p>' : `<div class="card dex">${grid}</div>`}`;
   }
 
   // ── 특성 ──
@@ -186,7 +189,7 @@ window.ADV_GROW = (K) => {
     if (hall.wait) return '<p class="none">기록을 불러오는 중…</p>';
     const kn = { weekly: ["주간 경험치", (v) => short(v)], tower: ["무한의 탑", (v) => v + "층"], boss: ["함께 보스", (v) => short(v)] };
     return `<div class="card"><h3>지난 시즌 1위</h3>${hall.champs.length ? hall.champs.map((c) => `<div class="li"><i>${ic("rank")}</i><div>${esc(c.name)} <span class="muted">Lv.${c.level}</span><small>${kn[c.kind][0]} ${kn[c.kind][1](c.score)} · ${c.season} 주</small></div></div>`).join("") : '<p class="none">아직 끝난 시즌이 없어요.</p>'}</div>
-      <div class="card"><h3>처음 찾은 사람</h3><p class="muted">전설 · 신화 · 보스 전용 장비를 가장 먼저 찾은 모험가예요.</p>${hall.firsts.length ? hall.firsts.map((q) => `<div class="li"><i>${ic("codex")}</i><div>${esc(q.name)}<small style="color:var(--gold)">${keyName(q.key, q.job || 0)}</small><small>${day(q.at)}${SRC[q.src] ? " · " + SRC[q.src] : ""}</small></div></div>`).join("") : '<p class="none">첫 번째 주인공이 되어 보세요!</p>'}</div>`;
+      <div class="card"><h3>처음 찾은 사람</h3><p class="muted">전설 · 신화 · 전용 장비를 가장 먼저 찾은 모험가예요.</p>${hall.firsts.length ? hall.firsts.map((q) => `<div class="li"><i>${ic("codex")}</i><div>${esc(q.name)}<small style="color:var(--gold)">${keyName(q.key, q.job || 0)}</small><small>${day(q.at)}${SRC[q.src] ? " · " + SRC[q.src] : ""}</small></div></div>`).join("") : '<p class="none">첫 번째 주인공이 되어 보세요!</p>'}</div>`;
   }
 
   // ── 복구 코드 ──
@@ -258,6 +261,7 @@ window.ADV_GROW = (K) => {
     else if ("craft" in d) { const r = await act("craft", { set: mk.set, slot: mk.slot }); if (r) r.items.forEach(K.gotItem); }
     else if ("odds" in d) odds(d.odds === "" ? null : +d.odds);
     else if ("page" in d) { page = +d.page; K.redraw(); }
+    else if ("bk" in d) { bk = +d.bk; K.redraw(); }
     else if ("trait" in d) { if (await act("trait", { i: +d.trait })) sound("ok"); }
     else if ("treset" in d) modal('<h2>특성 다시 찍기</h2><p>지금 직업의 특성 점수를 모두 돌려받아요.</p><div class="btns"><button class="btn dim" data-do="close">그만두기</button><button class="btn gold" data-do="yes">다시 찍기</button></div>', { yes: async () => { if (await act("trait_reset")) { sound("ok"); K.closeModal(); } } });
     else if ("egg" in d) await hatch();

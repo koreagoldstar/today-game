@@ -37,7 +37,7 @@ const read = (t) => { const [h, p, s] = String(t).split("."); if (createHmac("sh
       if (url.pathname === "/auth/v1/token") { const id = refresh.get(j.refresh_token); return id ? send(200, session(id)) : send(400, { code: 400, error_code: "refresh_token_not_found", msg: "Invalid Refresh Token" }); }
       const me = read((req.headers.authorization || "").replace("Bearer ", ""));
       if (url.pathname === "/auth/v1/user") return me ? send(200, session(me.sub).user) : send(401, { msg: "no" });
-      if (url.pathname === "/rest/v1/rpc/adv_call") return send(200, await L.call(me && me.sub, j.action, j.payload || {}, j.req || null));
+      if (url.pathname === "/rest/v1/rpc/adv_call") return send(200, await L.call(me && me.sub, j.action, { v: null, ...j.payload }, j.req || null));
       send(404, {});
     } catch (e) { console.error(e.message); send(500, { message: e.message }); }
   }).listen(3457, "127.0.0.1", () => console.log("dev supabase http://127.0.0.1:3457"));

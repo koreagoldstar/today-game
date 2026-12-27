@@ -22,7 +22,7 @@
   const STAT = { atk: "공격력", def: "방어력", hp: "체력", crit: "치명타", aspd: "공격 속도" };
   const statText = (k, v) => (k === "crit" ? (v / 10).toFixed(1) + "%" : k === "aspd" ? (v / 100).toFixed(2) : num(v));
   const ERR = {
-    net: "연결이 불안정해요. 잠시 뒤에 다시 해 주세요.", auth: "다시 접속해 주세요.", bad_request: "처리하지 못했어요. 다시 해 주세요.", rate: "조금만 천천히 눌러 주세요.", locked: "아직 잠겨 있어요.",
+    net: "연결이 불안정해요. 잠시 뒤에 다시 해 주세요.", auth: "다시 접속해 주세요.", old: "게임이 새로워졌어요! 화면을 새로고침해 주세요.", bad_request: "처리하지 못했어요. 다시 해 주세요.", rate: "조금만 천천히 눌러 주세요.", locked: "아직 잠겨 있어요.",
     no_item: "장비를 찾을 수 없어요.", no_gold: "골드가 모자라요.", pot_full: `물약은 종류마다 ${B.shop.cap}개까지 들고 다닐 수 있어요.`, max: "이미 최고 단계예요.", bag_full: "가방이 가득 찼어요.", no_entry: "오늘 입장 횟수를 다 썼어요. 오전 9시에 다시 채워져요.", no_potion: "물약이 없어요. 마을 상점에서 살 수 있어요.", no_run: "끝난 전투예요.",
     not_ready: "아직 받을 수 없어요.", already: "이미 받았어요.", bad_name: "이름은 한글 · 영어 · 숫자 2~10자로 지어 주세요.", name_taken: "이미 있는 이름이에요.", no_mats: "재료가 모자라요.", no_point: "특성 점수가 모자라요.", too_soon: "이름은 하루에 한 번 바꿀 수 있어요.",
   };
@@ -196,7 +196,7 @@
     if (key !== lastFace) { lastFace = key; $("#h-face i").innerHTML = heroArt(me); }
     $("#h-face i").className = me.frame ? "fr-" + me.frame : "";
     const claim = [...quest(), ...quest(1)].some(canTake);
-    const dots = { hunt: claim, dungeon: me.raid.gift > 0 || !!me.raidRank, bag: bag.some((i) => i.diff > 0), rank: false, hero: kit().some((_, i) => canSkill(i)) || GROW.dots() };
+    const dots = { hunt: claim || B.fields.some((_, i) => canQuest(i)), dungeon: me.raid.gift > 0 || !!me.raidRank, bag: bag.some((i) => i.diff > 0), rank: false, hero: kit().some((_, i) => canSkill(i)) || GROW.dots() };
     document.querySelectorAll("#tabs [data-tab]").forEach((b) => { b.classList.toggle("on", b.dataset.tab === tab); b.toggleAttribute("aria-current", b.dataset.tab === tab); b.classList.toggle("dot", dots[b.dataset.tab] && b.dataset.tab !== tab); });
     const inHunt = tab === "hunt", f = !!battle;
     $("#deck").hidden = !inHunt || f;
@@ -206,7 +206,7 @@
     $("#h-hpt").textContent = num(me.hp);
     $("#tabs").hidden = f;
     $("#ribbon").hidden = f;
-    $("#ribbon span").textContent = place === "town" ? "새벽마을" + (crowd ? ` · 이웃 ${crowd}명` : "") : B.zones[me.hunt.zone].name;
+    $("#ribbon span").textContent = place === "town" ? "새벽마을" + (crowd ? ` · 이웃 ${crowd}명` : "") : B.fields[hereF()].name;
     if (f) return;
     if (inHunt) drawDeck(claim); else drawPanel();
     fold(dots);
@@ -236,6 +236,12 @@
     store("fold2-" + place, (now.includes(k) ? now.filter((q) => q !== k) : [...now, k]).join());
     sound("tap"); fold();
   });
+  /** 할 일 줄: 받을 의뢰 보상 → 갈 만한 다음 사냥터 → 지금 사냥터의 탐험도 */
+  function fieldGoal() {
+    const all = B.fields.map((_, i) => i), gift = all.find(canQuest), now = hereF(), next = all.filter((i) => i > now && B.fields[i].lv[0] <= me.level && !fieldWhy(i)).pop();
+    const [f, a, b] = gift != null ? [gift, `${B.fields[gift].name} 의뢰`, "보상을 받으세요!"] : next != null ? [next, `새 사냥터 ${B.fields[next].name}`, "내 레벨에 알맞아요. 가 볼까요?"] : [now, `${B.fields[now].name} 탐험 ${exp(now)[5]}%`, exp(now)[5] < 100 ? "정예 · 희귀 몬스터를 찾아보세요" : "모두 둘러봤어요!"];
+    return `<button type="button" class="goal ${f === now && gift == null ? "" : "dot"}" data-go="field" data-f="${f}"><i>${ic("hunt")}</i><span>${a}<small>${b}</small></span></button>`;
+  }
   function drawDeck(claim) {
     const h = me.hunt, cyc = h.ms.reduce((a, b) => a + b, 0) / 1000 / (h.eff / 100);
     const per = (k) => (h.mobs.reduce((a, id) => a + B.mobs[id][k], 0) / cyc) * 3600;
@@ -247,7 +253,7 @@
       <button type="button" class="goal ${me.raid.gift || me.raidRank ? "dot" : ""}" data-go="raid"><i>${ic("rank")}</i><span>함께 보스 잡기<small>${me.raid.gift || me.raidRank ? "보상을 받으세요!" : `오늘 ${me.raid.left}번 남음`}</small></span></button>
       ${kit().some((_, i) => canSkill(i)) ? `<button type="button" class="goal dot" data-go="skill"><i>${ic(kit()[0].id)}</i><span>스킬 강화<small>지금 키울 수 있어요!</small></span></button>` : ""}
       ${me.code ? "" : `<button type="button" class="goal dot" data-go="code"><i>${ic("lock")}</i><span>복구 코드 만들기<small>기기를 바꿔도 이어할 수 있어요</small></span></button>`}
-      ${next && !town ? `<button type="button" class="goal" data-go="next"><i>${ic("dungeon")}</i><span>${B.dungeons[next.d].name} ${next.f}층<small>권장 ${num(next.power)} · 나 <b class="${me.power >= next.power ? "up" : "down"}">${num(me.power)}</b></small></span></button>` : ""}${town ? "" : `<div class="goal stat"><span>${said.map(([a, b]) => `${a} <b>${b}</b>`).join(" · ")}<small>확정 전 보상 <b id="pend">-</b></small>${h.eff < 100 ? `<small class="down">몬스터가 버거워 사냥 속도가 ${h.eff}%예요.<br>장비를 키우거나 쉬운 지역으로 가 보세요.</small>` : ""}</span></div>`}<button type="button" class="fold" data-fold="side">할 일</button></div>
+      ${fieldGoal()}${next && !town ? `<button type="button" class="goal" data-go="next"><i>${ic("dungeon")}</i><span>${B.dungeons[next.d].name} ${next.f}층<small>권장 ${num(next.power)} · 나 <b class="${me.power >= next.power ? "up" : "down"}">${num(me.power)}</b></small></span></button>` : ""}${town ? "" : `<div class="goal stat"><span>${said.map(([a, b]) => `${a} <b>${b}</b>`).join(" · ")}<small>확정 전 보상 <b id="pend">-</b></small>${h.eff < 100 ? `<small class="down">몬스터가 버거워 사냥 속도가 ${h.eff}%예요.<br>장비를 키우거나 쉬운 지역으로 가 보세요.</small>` : ""}</span></div>`}<button type="button" class="fold" data-fold="side">할 일</button></div>
       <div class="acts">${!town ? `<button type="button" class="fold" data-fold="acts">스킬</button><div class="pots field-sk"><span class="mana" role="img" aria-label="마나"><i id="fs-mp"></i></span>${[0, 1].map((i) => `<button type="button" class="sk pt" data-p="${i}" aria-label="${i ? "마나" : "체력"} 물약 마시기"><span class="d">${ic("potion" + i)}<u></u></span><b>${me.pot[i]}</b></button>`).join("")}${skillRow(me.skills, "k")}</div>` : ""}${town ? `<button type="button" class="act" data-out><i>${ic("hunt")}</i>사냥 나가기</button><button type="button" class="act auto" data-hi><i><b>인사</b></i>인사하기</button><button type="button" class="act" data-hit><i>${ic("quest")}</i>말 걸기 <span class="kbd">Space</span></button>` : `<button type="button" class="act auto" data-home><i><b>마을</b></i>돌아가기</button><button type="button" class="act auto ${autoHunt ? "on" : ""}" data-auto aria-pressed="${autoHunt}"><i><b>AUTO</b></i>자동 사냥 <span class="kbd">Q</span></button><button type="button" class="act" data-hit><i>${itemArt(0, 0)}</i>공격 <span class="kbd">Space</span></button>`}</div>`;
     paintPend(); paintField();
   }
@@ -261,7 +267,7 @@
     act("sync", {}, true); // 떠나기 전까지 잡은 것을 정산
     place = to; tab = "hunt"; killed = {};
     wipe(); stand(); render();
-    toast(to === "town" ? "새벽마을에 돌아왔어요." : `${B.zones[me.hunt.zone].name}${autoHunt ? " · 자동 사냥 중" : " · 몬스터를 누르면 싸워요"}`);
+    toast(to === "town" ? "새벽마을에 돌아왔어요." : `${B.fields[hereF()].name}${autoHunt ? " · 자동 사냥 중" : " · 몬스터를 누르면 싸워요"}`);
   }
   const setHunt = () => {
     act("sync", {}, true); // 지금까지 잡은 것은 바꾸기 전 방식으로 정산
@@ -313,7 +319,16 @@
   }
   // ───────────────────────── 세계 지도 ─────────────────────────
   const SPOT = [[24.4, 65.3], [74.8, 61.1], [25.6, 40.7], [75.2, 35.6], [50, 19]], HOME = [50.6, 83.8]; // worldmap.webp 안의 자리(%)
-  const zoneWhy = (z) => (me.level < z.minLevel ? `레벨 ${z.minLevel}부터 갈 수 있어요` : me.floors < z.needBoss * 10 ? `${B.dungeons[z.needBoss - 1].name} 던전 보스를 먼저 이겨야 해요` : "");
+  // 예전에 이미 들어갈 수 있던 지역(oldZone)은 레벨을 다시 묻지 않는다. 서버의 zone_open · field_open 과 같은 규칙
+  const young = (z, i) => me.level < z.minLevel && i > me.oldZone;
+  const zoneWhy = (z) => (young(z, B.zones.indexOf(z)) ? `레벨 ${z.minLevel}부터 갈 수 있어요` : me.floors < z.needBoss * 10 ? `${B.dungeons[z.needBoss - 1].name} 던전 보스를 먼저 이겨야 해요` : "");
+  const exp = (f) => me.explore[f] || [0, 0, 0, [], 0, 0]; // [처치, 정예, 희귀, 만난 몬스터, 받은 의뢰(비트), 탐험도]
+  const hereF = () => me.hunt.zone * 4 + me.hunt.spot;
+  const fieldWhy = (f) => {
+    const F = B.fields[f], z = zoneWhy(B.zones[F.zone]), left = f % 4 ? B.explore.openKills - exp(f - 1)[0] : 0;
+    return me.explore[f] ? "" : z || (!F.spot || me.level >= F.skip ? "" : me.level < F.minLevel ? `레벨 ${F.minLevel}부터 갈 수 있어요` : left > 0 ? `${B.fields[f - 1].name}에서 ${left}마리를 더 잡거나 레벨 ${F.skip}이 되면 열려요` : "");
+  };
+  const canQuest = (f) => { const x = exp(f), v = { kills: x[0], elites: x[1], rares: x[2], pct: x[5] }; return !!me.explore[f] && B.explore.quests.some((q, i) => v[q.type] >= q.n && !((x[4] >> i) & 1)); };
   /** 지역 지도 위의 자리: 나 · 몬스터 · 마을 사람 · 다른 지역으로 가는 길. zoom 이 있으면 나를 가운데 두고 크게 */
   function drawArea(cv, zoom) {
     const S = STAGE.scene;
@@ -325,7 +340,7 @@
     const dot = (o, r, c) => { const [x, y] = at(o); g.beginPath(); g.arc(x - ox, y - oy, r, 0, 7); g.fillStyle = c; g.fill(); g.lineWidth = r * 0.4; g.strokeStyle = "#fff"; g.stroke(); return [x - ox, y - oy]; };
     const name = (t, [x, y], c) => { if (zoom) return; g.font = "22px Jua, sans-serif"; g.textAlign = "center"; g.lineWidth = 6; g.strokeStyle = "#2b1d33"; const w = g.measureText(t).width / 2 + 6; x = Math.min(W - w, Math.max(w, x)); y = y < 60 ? y + 34 : y - 18; g.strokeText(t, x, y); g.fillStyle = c; g.fillText(t, x, y); };
     const u = zoom ? 7 : 9;
-    if (S.mode === "hunt") S.mobs.forEach((q) => q.dead || dot(q, u * (zoom ? 1 : 0.6), S.danger(B.mobs[q.id].lv - me.level)));
+    if (S.mode === "hunt") S.mobs.forEach((q) => q.dead || dot(q, u * (q.D.kind ? 1.25 : zoom ? 1 : 0.6), ["", "#c23bff", "#ffe45c"][q.D.kind || 0] || S.danger(q.D.lv - me.level)));
     if (place === "town") { S.guests.forEach((a) => a.im && dot(a, u, "#a45cf0")); S.folk.forEach((a) => name(STORY.folk[a.n].split(" ").pop(), dot(a, u, "#3fb765"), "#d5ffd9")); name("사냥터", dot({ x: 0, y: 11.6 }, u * 1.3, "#f5a623"), "#ffe28a"); }
     if (S.mode === "hunt" && !zoom) for (const id of S.kinds) { // 종마다 모여 사는 높이에 레벨을 적는다
       const y = ((m.h / 2 - S.band(id)) / m.h) * H, t = "Lv." + B.mobs[id].lv, i = S.kinds.indexOf(id);
@@ -347,40 +362,55 @@
     sound("tap"); closeModal();
     STAGE.scene.walkTo({ x: ((e.clientX - q.left) / q.width) * w - w / 2, y: h / 2 - ((e.clientY - q.top) / q.height) * h });
   });
-  STAGE.exitName = (to) => (to < 0 ? "새벽마을" : B.zones[to].name + (me && zoneWhy(B.zones[to]) ? `\n(${me.level < B.zones[to].minLevel ? `Lv.${B.zones[to].minLevel}부터` : "던전 보스를 이기면 열려요"})` : ""));
-  // 지역 끝의 길로 걸어 들어감
+  STAGE.exitName = (to) => (to < 0 ? "새벽마을" : B.fields[to].name + (me && fieldWhy(to) ? `\n(${zoneWhy(B.zones[to >> 2]) && !young(B.zones[to >> 2], to >> 2) ? "던전 보스를 이기면 열려요" : me.level < B.fields[to].minLevel ? `Lv.${B.fields[to].minLevel}부터` : "이곳을 더 둘러보면 열려요"})` : ""));
+  // 사냥터 끝의 길로 걸어 들어감
   STAGE.on("exit", async (to) => {
     if (to < 0) return travel("town");
-    const why = zoneWhy(B.zones[to]);
+    if (fieldWhy(to)) await act("sync", {}, true); // 방금 잡은 것까지 세어 다시 본다
+    const why = fieldWhy(to);
     if (why) return toast(why + ".");
-    STAGE.scene.via = me.hunt.zone;
-    if (!(await act("zone", { zone: to }))) { STAGE.scene.via = null; return; }
-    killed = {}; wipe(); toast(`${B.zones[to].name}에 도착했어요!`);
+    STAGE.scene.via = hereF();
+    if (!(await act("zone", { zone: to >> 2, spot: to & 3 }))) { STAGE.scene.via = null; return; }
+    killed = {}; wipe(); toast(`${B.fields[to].name}에 도착했어요!`);
   });
-  function worldMap() {
+  /** 사냥터 하나의 몬스터 그림: 아직 못 만난 것은 그림자로 */
+  const book = (f) => { const seen = exp(f)[3]; return `<div class="book">${B.fields[f].mobs.map((i) => { const m = B.mobs[i], got = seen.includes(i); return `<figure class="${got ? "" : "unseen"} k${m.kind || 0}"><div class="live">${mobArt(m.art, m.tint)}</div>${got || !m.kind ? m.name : "???"}<small>${["", "정예 · ", "희귀 · "][m.kind || 0]}Lv.${m.lv}</small></figure>`; }).join("")}</div>`; };
+  function worldMap(_, to) {
     if (battle || !me || popups.length) return;
-    let area = tab === "hunt"; // 먼저 내가 있는 지역을 보여 준다
+    let area = to == null && tab === "hunt"; // 먼저 내가 있는 곳을 보여 준다
     sound("tap");
-    const here = place === "town" ? -1 : me.hunt.zone;
-    let on = here;
-    const pin = (i, name, [x, y], why) => `<button type="button" class="pin ${i === on ? "on" : ""} ${why ? "lock" : ""} ${i === here ? "here" : ""}" style="left:${x}%;top:${y}%" data-do="see" data-z="${i}" aria-label="${name}${i === here ? " · 지금 여기" : ""}${why ? " · " + why : ""}">${i === here ? "<em>지금 여기</em>" : ""}${name}<small>${i < 0 ? "상점 · 길드 · 대장간" : why ? `Lv.${B.zones[i].minLevel} 잠김` : `별 조각 ${me.dungeons[i].best >= 10 ? "되찾음" : `${me.dungeons[i].best}/10층`}`}</small></button>`;
+    const here = place === "town" ? -1 : hereF(), hz = here < 0 ? -1 : here >> 2;
+    let on = to ?? here, f = to ?? (here < 0 ? hereF() : here); // on: 고른 곳(사냥터, 마을은 -1)
+    const pin = (i, name, [x, y], why) => { const now = i === (on < 0 ? -1 : on >> 2), all = i < 0 ? 0 : Math.floor([0, 1, 2, 3].reduce((n, k) => n + exp(i * 4 + k)[5], 0) / 4); return `<button type="button" class="pin ${now ? "on" : ""} ${why ? "lock" : ""} ${i === hz ? "here" : ""}" style="left:${x}%;top:${y}%" data-do="see" data-z="${i}" aria-label="${name}${i === hz ? " · 지금 여기" : ""}${why ? " · " + why : ""}">${i === hz ? "<em>지금 여기</em>" : ""}${name}<small>${i < 0 ? "상점 · 길드 · 대장간" : why ? `Lv.${B.zones[i].minLevel} 잠김` : `탐험 ${all}%${[0, 1, 2, 3].some((k) => canQuest(i * 4 + k)) ? " · 보상!" : ""}`}</small></button>`; };
     const about = () => {
       if (on < 0) return `<h3>새벽마을</h3><p>물약과 장비를 사고, 이야기를 듣고, 전직할 수 있는 안전한 곳이에요.</p>`;
-      const z = B.zones[on], ms = B.mobs.filter((m) => m.zone === on).sort((a, b) => a.lv - b.lv);
-      return `<h3>${z.name}</h3><p>${ms.map((m) => `${m.name} <span class="muted">Lv.${m.lv}</span>`).join(" · ")}</p><p>던전의 왕 <b class="goldt" style="font-weight:400">${B.bosses[on].name}</b></p>${GROW.on() && me.bless === on ? `<p class="up">오늘의 축복! 재료 ${B.grow.bless.mats}배 · 경험치와 골드 +${B.grow.bless.pct}%</p>` : ""}`;
+      const F = B.fields[on], z = F.zone, x = exp(on), why = fieldWhy(on), set = B.grow.sets[z], floor = B.floors.find((q) => q.lv >= F.lv[0]) || B.floors[49], v = { kills: x[0], elites: x[1], rares: x[2], pct: x[5] };
+      return `<div class="spots">${[0, 1, 2, 3].map((k) => { const i = z * 4 + k, q = B.fields[i], w = fieldWhy(i); return `<button type="button" class="${i === on ? "on" : ""} ${w ? "lock" : ""} ${canQuest(i) ? "dot" : ""}" data-do="pick" data-f="${i}" aria-pressed="${i === on}">${q.name}<small>${w ? "잠김 · " : ""}Lv.${q.lv[0]}~${q.lv[1]}${w ? "" : ` · ${exp(i)[5]}%`}</small></button>`; }).join("")}</div>
+        <h3>${F.name}</h3><p>${F.about}</p><p class="muted">권장 전투력 ${num(floor.power)} · 나 <b class="${me.power >= floor.power ? "up" : "down"}">${num(me.power)}</b></p>
+        <div class="bar ex"><i style="transform:scaleX(${x[5] / 100})"></i><span>탐험도 ${x[5]}%</span></div>${book(on)}
+        <p class="muted">${me.level >= B.grow.open.forge ? `${set.name} 세트가 나와요 · 희귀 몬스터는 꼭 세트를 주고, ${B.explore.uniqPct}% 확률로 「${B.grow.uniques[5 + z].name}」도 줘요.` : "희귀 몬스터는 꼭 장비를 하나 떨어뜨려요."} 정예와 희귀는 직접 사냥할 때 잡을 수 있어요.</p>
+        ${why ? "" : `<div class="fq">${B.explore.quests.map((q, i) => { const got = (x[4] >> i) & 1, ok = v[q.type] >= q.n; return `<div class="li ${got ? "no" : ""}"><div>${q.name}<small>${got ? "보상을 받았어요" : `${num(Math.min(v[q.type], q.n))} / ${num(q.n)}`}</small></div>${got ? "" : `<button type="button" class="btn sm ${ok ? "gold" : "dim"}" data-do="claim" data-i="${i}" ${ok ? "" : "disabled"}>받기</button>`}</div>`; }).join("")}</div>`}
+        <p>던전의 왕 <b class="goldt" style="font-weight:400">${B.bosses[z].name}</b></p>${GROW.on() && me.bless === z ? `<p class="up">오늘의 축복! 재료 ${B.grow.bless.mats}배 · 경험치와 골드 +${B.grow.bless.pct}%</p>` : ""}`;
     };
     const tabs = () => `<div class="wrap map-tabs">${[["area", "내 위치"], ["world", "세계 지도"]].map(([k, n], i) => `<button type="button" class="btn sm ${area === !i ? "gold" : "dim"}" data-do="${k}" aria-pressed="${area === !i}">${n}</button>`).join("")}</div>`;
-    const html = () => { if (area) return `${tabs()}<h2>${here < 0 ? "새벽마을" : B.zones[here].name}</h2><canvas id="area" width="560" height="${STAGE.scene.overview().height}" role="img" aria-label="지역 지도: 누른 곳으로 걸어가요"></canvas><p class="key"><i style="--c:#2f7bff"></i>나 ${here < 0 ? '<i style="--c:#3fb765"></i>마을 사람 <i style="--c:#a45cf0"></i>이웃' : '<i style="--c:#c4ccd6"></i>쉬운 <i style="--c:#fff"></i>알맞은 <i style="--c:#ff7d66"></i>위험한 몬스터'} <i style="--c:#f5a623"></i>다른 지역으로 가는 길</p><p class="muted">지도를 누르면 그곳으로 걸어가요.</p>`; const why = on >= 0 && zoneWhy(B.zones[on]); return `${tabs()}<div class="wmap"><div class="wm">${pin(-1, "새벽마을", HOME, "")}${B.zones.map((z, i) => pin(i, z.name, SPOT[i], zoneWhy(z))).join("")}</div><div class="wm-info">${about()}<div class="btns">${on >= 0 && !why ? '<button class="btn" data-do="dg">던전 보기</button>' : ""}<button class="btn gold" data-do="go" ${why || on === here ? "disabled" : ""}>${why || (on === here ? "지금 여기예요" : "이곳으로 가기")}</button></div></div></div>`; };
-    const flip = (v) => () => { area = v; popups[0].html = html(); nextPopup(); if (v) drawArea($("#area")); };
+    const html = () => {
+      if (area) return `${tabs()}<h2>${here < 0 ? "새벽마을" : B.fields[here].name}</h2><canvas id="area" width="560" height="${STAGE.scene.overview().height}" role="img" aria-label="지역 지도: 누른 곳으로 걸어가요"></canvas><p class="key"><i style="--c:#2f7bff"></i>나 ${here < 0 ? '<i style="--c:#3fb765"></i>마을 사람 <i style="--c:#a45cf0"></i>이웃' : '<i style="--c:#c4ccd6"></i>쉬운 <i style="--c:#fff"></i>알맞은 <i style="--c:#ff7d66"></i>위험한 몬스터 <i style="--c:#c23bff"></i>정예 <i style="--c:#ffe45c"></i>희귀'} <i style="--c:#f5a623"></i>다른 곳으로 가는 길</p><p class="muted">지도를 누르면 그곳으로 걸어가요.</p>`;
+      const why = on >= 0 && fieldWhy(on);
+      return `${tabs()}<div class="wmap"><div class="wm">${pin(-1, "새벽마을", HOME, "")}${B.zones.map((z, i) => pin(i, z.name, SPOT[i], zoneWhy(z))).join("")}</div><div class="wm-info">${about()}<div class="btns">${on >= 0 && !zoneWhy(B.zones[on >> 2]) ? '<button class="btn" data-do="dg">던전 보기</button>' : ""}<button class="btn gold" data-do="go" ${why || on === here ? "disabled" : ""}>${why || (on === here ? "지금 여기예요" : "이곳으로 가기")}</button></div></div></div>`;
+    };
+    const again = () => { const y = $("#modal .modal-in").scrollTop; repaint(html()); $("#modal .modal-in").scrollTop = y; };
+    const flip = (v) => () => { area = v; repaint(html()); if (v) drawArea($("#area")); };
     modal(html(), {
       area: flip(true), world: flip(false),
-      see: (b) => { on = +b.dataset.z; popups[0].html = html(); nextPopup(); },
-      dg: () => { closeModal(); view.d = on; view.f = Math.min(10, me.dungeons[on].best + 1); go("dungeon"); },
+      see: (b) => { const z = +b.dataset.z; on = z < 0 ? -1 : z === f >> 2 ? f : z * 4; again(); }, // 지역을 누르면 그 지역의 첫 사냥터 (내가 있는 지역이면 그 사냥터)
+      pick: (b) => { on = f = +b.dataset.f; again(); },
+      claim: async (b) => { const d = await act("quest", { field: on, i: +b.dataset.i }); if (d) { sound("win"); toast(`<i>${ic("quest")}</i>의뢰 보상! 경험치 ${short(d.xp)} · 골드 ${short(d.gold)}`); (d.items || []).forEach(gotItem); again(); } },
+      dg: () => { closeModal(); view.d = on >> 2; view.f = Math.min(10, me.dungeons[view.d].best + 1); go("dungeon"); },
       go: async () => {
-        if (on >= 0 && on !== me.hunt.zone && !(await act("zone", { zone: on }))) return;
+        if (on >= 0 && on !== hereF() && !(await act("zone", { zone: on >> 2, spot: on & 3 }))) return;
         closeModal(); tab = "hunt";
         const to = on < 0 ? "town" : "field";
-        if (place === to) { render(); toast(`${B.zones[on].name}에 도착했어요!`); } else travel(to);
+        if (place === to) { render(); toast(`${B.fields[on].name}에 도착했어요!`); } else travel(to);
       },
     }, { map: 1 });
     if (area) drawArea($("#area"));
@@ -398,6 +428,7 @@
     const g = e.target.closest("[data-go]");
     if (g) {
       sound("tap");
+      if (g.dataset.go === "field") return worldMap(0, +g.dataset.f);
       if (g.dataset.go === "quest") return quests();
       if (g.dataset.go === "raid") return raidBox();
       if (g.dataset.go === "code") return GROW.click({ mycode: "" });
@@ -535,7 +566,7 @@
   function drawPanel() { const p = $("#panel"), y = p.scrollTop; PANEL[tab](p); p.scrollTop = y; }
 
   // 던전
-  const lockWhy = (d) => (me.level < d.minLevel ? `레벨 ${d.minLevel}부터` : me.floors < d.needBoss * 10 ? `${B.dungeons[d.needBoss - 1].name} 보스를 이기면 열려요` : "");
+  const lockWhy = (d) => (young(d, B.dungeons.indexOf(d)) ? `레벨 ${d.minLevel}부터` : me.floors < d.needBoss * 10 ? `${B.dungeons[d.needBoss - 1].name} 보스를 이기면 열려요` : "");
   // ───────────────────────── 함께 보스 잡기 ─────────────────────────
   const raidBoss = (i) => B.bosses[i];
   /** 하루에 한 마리, 모두가 같은 체력을 깎는다. r: 이미 받은 상태가 있으면 그대로 */
@@ -581,7 +612,7 @@
     p.style.setProperty("--bg", sceneBg(view.d));
     p.innerHTML = `<h2>${d.name}</h2><div class="floors">${Array.from({ length: 10 }, (_, i) => i + 1).map((n) => `<button type="button" class="fl ${n <= r.best ? "done" : ""} ${n === 10 ? "boss" : ""} ${n > r.best + 1 ? "lock" : ""} ${n === view.f ? "sel" : ""}" data-f="${n}" aria-label="${n}층">${n}${n === 10 ? "<small>보스</small>" : ""}</button>`).join("")}</div>
       <div class="card"><h3>${view.f}층${view.f === 10 ? ` · ${B.bosses[view.d].name}` : ""}</h3>
-      <div class="foes">${ids.map((id) => { const m = id >= B.bossId ? B.bosses[id - B.bossId] : B.mobs[id]; return `<figure><div>${mobArt(m.art)}</div>${m.name}</figure>`; }).join("")}</div>
+      <div class="foes">${ids.map((id) => { const m = id >= B.bossId ? B.bosses[id - B.bossId] : B.mobs[id]; return `<figure><div>${mobArt(m.art, m.tint)}</div>${m.name}</figure>`; }).join("")}</div>
       <dl class="kv"><dt>권장 전투력</dt><dd>${num(f.power)} <span class="${me.power >= f.power ? "up" : "down"}">(내 전투력 ${num(me.power)})</span></dd><dt>${first ? "첫 클리어 보상" : "다시 깨기 보상"}</dt><dd>경험치 ${short((f.xp * pct) / 100)} · 골드 ${short((f.gold * pct) / 100)}</dd><dt>장비</dt><dd>${first ? (view.f === 10 ? `${B.rarities[B.drop.firstBossMin[view.d]].name} 등급 이상 확정` : "1개 확정") : `${B.dungeon.repeatDropPct}% 확률`}</dd><dt>최고 기록</dt><dd>${r.best ? `${r.best}층${r.ticks ? ` · ${(r.ticks / 10).toFixed(1)}초` : ""}` : "아직 없음"}</dd><dt>오늘 남은 입장</dt><dd>${r.left}/${B.dungeon.entriesPerDay}번 · 새 층을 깨면 1번 돌려받아요</dd></dl>
       <button type="button" class="btn gold wide" data-enter ${why || !open || !r.left ? "disabled" : ""}>${why || (!open ? "앞 층을 먼저 깨 주세요" : r.left ? "입장하기" : "오늘 입장 끝")}</button></div>
       ${GROW.on() ? `<button type="button" class="btn dim wide" style="margin-bottom:8px" data-odds="${view.d}">나올 확률 보기</button>` : ""}<button type="button" class="btn dim wide" data-back>다른 던전 보기</button>`;
@@ -864,6 +895,8 @@
   STAGE.on("tick", (b) => { if (auto) b.auto(); });
   STAGE.on("hit", (c) => tab === "hunt" && popups.length === 0 && sound(c ? "crit" : "hit"));
   STAGE.on("kill", (id) => { killed[id] = (killed[id] || 0) + 1; paintPend(); if (tab === "hunt" && !popups.length) sound("coin"); });
+  STAGE.on("rare", (id) => { toast(`<i>${ic("codex")}</i>반짝! 희귀 몬스터 「${B.mobs[id].name}」이(가) 나타났어요!`, "#f5b800"); if (tab === "hunt" && !popups.length) sound("legend"); });
+  STAGE.on("handy", () => { if (autoHunt) setHunt(); }); // 정예 · 희귀는 직접 잡는다
   STAGE.on("cast", (i) => { if (tab === "hunt" && !popups.length) sound(i === 2 ? "guard" : "skill"); });
   STAGE.on("boss", (id) => {
     const o = B.bosses[id - B.bossId], el = $("#boss-in");
@@ -898,7 +931,7 @@
   });
 
   // ───────────────────────── 시작 ─────────────────────────
-  GROW = window.ADV_GROW({ B, STAGE, NET, SPR, esc, num, short, ic, act, modal, toast, sound, tile, view, popups, store, itemArt, itemName, gotItem, closeModal, repaint, begin, release,
+  GROW = window.ADV_GROW({ B, STAGE, NET, SPR, esc, num, short, ic, act, modal, toast, sound, tile, view, popups, store, itemArt, itemName, book, gotItem, closeModal, repaint, begin, release,
     get me() { return me; }, get bag() { return bag; }, redraw: (top) => { if (battle || tab === "hunt" || !me) return; if (top) $("#panel").scrollTop = 0; drawPanel(); } });
   $("#recover-btn").addEventListener("click", () => { sound("tap"); GROW.recoverBox(); });
   document.querySelectorAll("[data-ic]").forEach((i) => (i.innerHTML = ic(i.dataset.ic)));

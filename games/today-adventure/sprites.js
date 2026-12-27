@@ -115,7 +115,7 @@
   // ── 화면 글자 사이에 들어가는 살아 있는 그림: <canvas data-spr="…"> ──
   const live = (attr, cls = "") => `<canvas class="spr ${cls}" ${attr}></canvas>`;
   const heroTag = (eq, deco, job) => live(`data-spr="hero" data-job="${job || 0}" data-eq="${[0, 1, 2, 3, 4].filter((s) => eq && eq[s])}" data-deco="${deco || ""}"`);
-  const mobTag = (n) => live(`data-spr="${n}"`);
+  const mobTag = (n, tint) => live(`data-spr="${n}"${tint ? ` data-tint="${tint}"` : ""}`);
   async function paint(c) {
     if (c.busy) return;
     c.busy = true;
@@ -134,6 +134,10 @@
       const q = all[step], g = c.getContext("2d");
       g.clearRect(0, 0, c.width, c.height);
       g.drawImage(c.sh.img, q[0], q[1], q[2], q[3], q[4] - c.box[0], q[5] - c.box[1], q[2], q[3]);
+      if (c.dataset.tint) { // 다른 사냥터의 빛깔로 물든 몬스터
+        g.globalCompositeOperation = "multiply"; g.fillStyle = c.dataset.tint; g.fillRect(0, 0, c.width, c.height);
+        g.globalCompositeOperation = "destination-in"; g.drawImage(c.sh.img, q[0], q[1], q[2], q[3], q[4] - c.box[0], q[5] - c.box[1], q[2], q[3]); g.globalCompositeOperation = "source-over";
+      }
     } catch (_) { /* 그림을 못 받으면 다음 번에 다시 */ } finally { c.busy = false; }
   }
   setInterval(() => document.hidden || document.querySelectorAll("canvas[data-spr]").forEach(paint), 80);
@@ -145,5 +149,7 @@
     await hero(...(last ? [last[0], last[1], "", last[2]] : [{}, null, "", 0]));
   }
 
-  window.ADV_SPRITE = { warm, sheet, json, image, hero, heroTag, mobTag, look: (eq, deco, job) => layers(eq || {}, deco, job || 0).join() };
+  /** 떠나온 사냥터의 땅 그림은 기억에서 지운다 (다시 가면 브라우저 저장본에서 읽는다) */
+  const forget = (n) => Object.keys(memo).forEach((k) => (k === "j:" + n || k.startsWith(`i:${n}-`)) && delete memo[k]);
+  window.ADV_SPRITE = { warm, forget, sheet, json, image, hero, heroTag, mobTag, look: (eq, deco, job) => layers(eq || {}, deco, job || 0).join() };
 })();

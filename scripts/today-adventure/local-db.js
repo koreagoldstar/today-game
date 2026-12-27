@@ -2,6 +2,7 @@
 const fs = require("fs");
 const path = require("path");
 const { randomUUID } = require("crypto");
+const B = require("../../games/today-adventure/balance.js");
 const { PGlite } = require("@electric-sql/pglite");
 
 const SHIM = `
@@ -28,7 +29,7 @@ async function open(sqls = now()) {
     db.transaction(async (tx) => {
       await tx.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify(uid ? { sub: uid, is_anonymous: true } : {})]);
       await tx.exec(`set local role ${uid ? "authenticated" : "anon"}`);
-      return (await tx.query("select public.adv_call($1, $2, $3) r", [action, req, payload])).rows[0].r;
+      return (await tx.query("select public.adv_call($1, $2, $3) r", [action, req, { v: B.version, ...payload }])).rows[0].r;
     });
   return { db, call, newUser, setClock };
 }

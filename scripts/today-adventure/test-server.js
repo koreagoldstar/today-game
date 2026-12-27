@@ -22,9 +22,27 @@ const play = (run) => { const b = new Battle(B, run, B.floors[run.dungeon * 10 +
   check("다시 접속하면 같은 캐릭터", !again.data.born && again.me.id === r.me.id && again.me.name === r.me.name);
 
   // ── 지역의 여러 몬스터
-  { const m = await newUser(); let q = await call(m, "boot"); const id = q.me.hunt.mobs[0]; const fox = B.mobs.findIndex((o) => o.art === "fox"), g = q.me.gold; await skip(60); q = await call(m, "sync", { hunted: { [fox]: 1 } }); // 레벨 1 이 레벨 10 을 잡음
-    check("직접 사냥: 같은 지역의 센 몬스터도 잡은 만큼 보상 (레벨에 맞게 더 많이)", q.hunt.kills === 1 && q.me.gold === g + B.mobs[fox].gold && B.mobs[fox].gold > B.mobs[id].gold, q.hunt);
-    check("몬스터 40종 · 지역마다 8종 · 레벨이 모두 다름 · 자동 사냥은 4종까지", B.mobs.length === 40 && B.zones.every((_, z) => B.mobs.filter((o) => o.zone === z).length === 8) && new Set(B.mobs.map((o) => o.lv)).size === 40 && q.me.hunt.mobs.length <= 4, q.me.hunt.mobs); }
+  { const m = await newUser(); let q = await call(m, "boot"); const id = q.me.hunt.mobs[0]; const fox = B.mobs.findIndex((o) => o.field === 0 && !o.kind && o.lv === 3), g = q.me.gold; await skip(60); q = await call(m, "sync", { hunted: { [fox]: 1 } }); // 레벨 1 이 레벨 3 을 잡음
+    check("직접 사냥: 같은 사냥터의 센 몬스터도 잡은 만큼 보상 (레벨에 맞게 더 많이)", q.hunt.kills === 1 && q.me.gold === g + B.mobs[fox].gold && B.mobs[fox].gold > B.mobs[id].gold, q.hunt);
+    check("몬스터 120종 · 사냥터마다 6종(보통 4 · 정예 1 · 희귀 1) · 자동 사냥은 지금 사냥터의 보통 몬스터만", B.mobs.length === 120 && B.fields.length === 20 && B.fields.every((f, i) => f.mobs.length === 6 && [0, 0, 0, 0, 1, 2].every((k, n) => (B.mobs[f.mobs[n]].kind || 0) === k && B.mobs[f.mobs[n]].field === i)) && q.me.hunt.mobs.every((x) => B.mobs[x].field === 0 && !B.mobs[x].kind), q.me.hunt.mobs); }
+  // ── 사냥터 스무 곳 · 탐험 · 의뢰 · 희귀 몬스터
+  { const m = await newUser(); let q = await call(m, "boot"); const go = (zone, spot) => call(m, "zone", { zone, spot }), F = B.fields, X = B.explore, set = (s) => db.query(`update adventure.characters set ${s} where user_id = $1`, [m]);
+    const [a, b, c, d, elite, rare] = F[0].mobs;
+    check("새 캐릭터는 햇살 초원에서 시작 · 다른 사냥터는 잠김", q.me.hunt.zone === 0 && q.me.hunt.spot === 0 && Object.keys(q.me.explore).join() === "0" && !(await go(0, 1)).ok && !(await go(1, 0)).ok);
+    for (const w of [{ zone: 0, spot: 4 }, { zone: 0, spot: -1 }, { zone: 9 }, { zone: 0, spot: "x" }]) check("이상한 사냥터 번호는 거절 " + JSON.stringify(w), !(await call(m, "zone", w)).ok);
+    await skip(30); q = await call(m, "sync", { hunted: { [elite]: 1 } }); check("정예를 잡으면 탐험 기록과 보상", q.hunt.kills === 1 && q.me.explore[0][1] === 1 && q.me.explore[0][3].includes(elite), [q.hunt, q.me.explore]);
+    await skip(30); q = await call(m, "sync", { hunted: { [rare]: 1 } }); check("희귀 몬스터는 나타날 때가 되기 전에는 인정하지 않음", q.me.explore[0][2] === 0 && q.me.hunt.rareIn > 0, q.me.explore[0]);
+    await db.query("update adventure.hunting_state set rare_at = adventure.clock() where user_id = $1", [m]); await skip(30);
+    q = await call(m, "sync", { hunted: { [rare]: 5 } }); check("희귀 몬스터: 한 번에 하나만 · 장비 하나는 꼭 · 다음까지 기다림", q.me.explore[0][2] === 1 && q.hunt.items.length >= 1 && q.me.hunt.rareIn >= X.rareSec[0] - 1, [q.me.explore[0], q.hunt, q.me.hunt.rareIn]);
+    check("의뢰: 못 채우면 거절", !(await call(m, "quest", { field: 0, i: 0 })).ok && !(await call(m, "quest", { field: 0, i: 9 })).ok && !(await call(m, "quest", { field: 7, i: 0 })).ok);
+    const g = q.me.gold; q = await call(m, "quest", { field: 0, i: 2 }); check("의뢰: 희귀 몬스터 보상 받기", q.ok && q.me.gold > g && (q.me.explore[0][4] & 4) === 4, q); check("의뢰: 두 번은 못 받음", !(await call(m, "quest", { field: 0, i: 2 })).ok);
+    await db.query("update adventure.explore set kills = $2, found = $3 where user_id = $1", [m, X.openKills, [a, b, c, d, elite, rare]]);
+    await set(`level = ${F[1].minLevel}`); check("앞 사냥터를 충분히 돌면 다음 사냥터가 열림", (q = await go(0, 1)).ok && q.me.explore[1] && !(await go(0, 2)).ok);
+    await set(`level = ${F[3].skip}`); check("레벨이 충분히 높으면 건너뛰어도 열림", (await go(0, 3)).ok);
+    await set("level = 80, floors = 0"); check("레벨이 높아도 앞 지역 보스를 못 이기면 잠김", !(await go(1, 0)).ok);
+    await set("floors = 50"); let open_ = 0; for (let f = 0; f < 20; f++) { const w = await go(f >> 2, f & 3); if (w.ok && w.me.hunt.mobs.length && w.me.hunt.mobs.every((x) => B.mobs[x].field === f)) open_++; } check("레벨 80 · 보스 모두 → 스무 곳 다 갈 수 있음", open_ === 20, open_);
+    await db.query("update adventure.explore set kills = 100000, elites = 100, rares = 9, found = $2 where user_id = $1 and field = 4", [m, F[4].mobs]); q = await call(m, "sync"); check("탐험도 100%", q.me.explore[4][5] === 100, q.me.explore[4]);
+    let got = 0; for (let i = 0; i < 4; i++) { const w = await call(m, "quest", { field: 4, i }); if (w.ok) got++; } check("의뢰 네 개 모두 받기", got === 4, got); }
   // ── 직접 사냥 (자동을 껐을 때)
   { const m = await newUser(); let q = await call(m, "boot"); const id = q.me.hunt.mobs[0];
     await skip(60); q = await call(m, "sync", { hunted: {} });
@@ -32,7 +50,7 @@ const play = (run) => { const b = new Battle(B, run, B.floors[run.dungeon * 10 +
     await skip(30); q = await call(m, "sync", { hunted: { [id]: 3 } });
     check("직접 사냥: 잡은 만큼만 보상", q.hunt.kills === 3 && q.me.gold === 100 + 3 * B.mobs[id].gold, q.hunt);
     await skip(30); q = await call(m, "sync", { hunted: { [id]: 999999, 19: 50 } });
-    const most = 50000 / ((q.me.hunt.ms[0] - B.hunt.spawnMs) * B.hunt.skillPct / 100) + 1; // 사냥터 스킬로 빨라지는 몫까지
+    const most = 50000 / ((q.me.hunt.ms[q.me.hunt.mobs.indexOf(id)] - B.hunt.spawnMs) * B.hunt.skillPct / 100) + 1; // 사냥터 스킬로 빨라지는 몫까지
     check("직접 사냥: 부풀려도 그 시간에 잡을 수 있는 만큼까지 · 다른 지역 몬스터는 무시", q.hunt.kills > 3 && q.hunt.kills <= most, [q.hunt, most]);
     for (const bad of [{ [id]: -5 }, { [id]: 1e30 }, { [id]: "x" }, [9], "9"]) { q = await call(m, "sync", { hunted: bad }); check("직접 사냥: 이상한 값은 보상 없음 " + JSON.stringify(bad), !q.ok || q.hunt.kills === 0, q); }
     await skip(3600); q = await call(m, "sync", { hunted: {} });
@@ -238,7 +256,7 @@ const play = (run) => { const b = new Battle(B, run, B.floors[run.dungeon * 10 +
     check("함께 보스: 같은 판을 다시 보내면 거절", (await call(P[0], "finish", { run: E[0].data.run.id, log: G[0].log })).error === "no_run");
     const had = (await call(P[0], "sync")).me, C = await Promise.all([call(P[0], "raid_claim"), call(P[0], "raid_claim"), call(P[0], "raid_claim")]);
     const got = C.filter((x) => x.ok);
-    check("함께 보스: 보상을 동시에 세 번 눌러도 한 번만", had.raid.gift === 1 && got.length === 1 && got[0].data.n === 1 && got[0].data.gold > 0 && got[0].data.items.length === 1 && got[0].data.items[0].r >= 1 && got[0].me.gold === had.gold + got[0].data.gold && got[0].me.raid.gift === 0, C.map((x) => x.data || x.error));
+    check("함께 보스: 보상을 동시에 세 번 눌러도 한 번만", had.raid.gift === 1 && got.length === 1 && got[0].data.n === 1 && got[0].data.gold > 0 && got[0].data.items.length === 1 && got[0].data.items[0].r >= 1 && got[0].me.gold === had.gold + got[0].data.gold + (got[0].hunt?.gold || 0) && got[0].me.raid.gift === 0, [had.gold, got.map((x) => [x.me.gold, x.data.gold, x.data.items.map((i) => i.r), x.hunt]), C.map((x) => x.error)]);
     await call(P[0], "raid_enter"); check("함께 보스: 하루 도전 횟수까지만", (await call(P[0], "raid_enter")).error === "no_entry");
     await db.query("update adventure.raids set lv = 99"); check("함께 보스: 하루 보상은 정해진 수까지", (await call(P[1], "sync")).me.raid.gift === B.raid.giftMax);
     await skip(86400); q = (await call(P[1], "raid")).data;
