@@ -6,7 +6,7 @@
   "use strict";
   const DIR = "assets/", VER = "?v=1", W = 2048;
   // 깊이가 같을 때의 우선순위 (작을수록 앞)
-  const UNUSED = [/^(shoot|cast)-/, /^(atk|skill|cast)-/, /^(atk|skill|shoot)-/]; // 그 직업이 쓰지 않는 동작은 합치지 않는다
+  const UNUSED = [/^(shoot|cast)-/, /^(atk|skill|cast)-/, /^(atk|skill|shoot)-/, /^(shoot|cast)-/, /^(atk|skill|shoot|cast)-/]; // 그 직업이 쓰지 않는 동작은 합치지 않는다
   const BIAS = { body: 0, cloth: -1, hair: 1, haircap: 1, w0: -1, h0: -2, a0: -1, g0: -2, b0: -2, crown: -2, halo: -2, wings: 0 };
   const memo = {};
   const once = (k, f) => (memo[k] = memo[k] || f().catch((e) => { delete memo[k]; throw e; }));
@@ -15,8 +15,8 @@
   const sheet = async (n) => { const [img, frames] = await Promise.all([image(n), json(n)]); return { img, frames }; };
 
   // shortcut: 지금은 첫 단계 장비 그림만 있다. 윗단계 장비를 구우면 여기에 단계별 이름을 더한다.
-  // 무기 · 옷 · 모자는 직업(0 전사 · 1 궁수 · 2 마법사)마다 다르고, 장갑 · 신발은 같다
-  const layers = (eq, deco, j = 0) => ["body", eq[2] ? "a" + j : "cloth" + (j || ""), eq[1] ? "haircap" : "hair", eq[0] && "w" + j, eq[1] && "h" + j, eq[3] && "g0", eq[4] && "b0", ["crown", "halo", "wings"].includes(deco) && deco].filter(Boolean);
+  // 무기 · 옷 · 모자는 직업(0 전사 · 1 궁수 · 2 마법사 · 3 성기사 · 4 무투가)마다 다르고, 장갑 · 신발은 같다
+  const layers = (eq, deco, j = 0) => ["body", eq[2] ? "a" + j : "cloth" + (j || ""), eq[1] && j < 4 ? "haircap" : "hair", eq[0] && "w" + j, eq[1] && "h" + j, eq[3] && "g0", eq[4] && "b0", ["crown", "halo", "wings"].includes(deco) && deco].filter(Boolean);
   const canvas = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
   const pause = () => new Promise((r) => setTimeout(r));
 
@@ -51,8 +51,9 @@
     return made;
   }
   async function compose(L, pick, skip) {
+    if (!pick && L.some((l) => /4$/.test(l))) L = [...L, ...L.filter((l) => !/4$/.test(l)).map((l) => l + "k")]; // 무투가의 주먹 · 발차기는 따로 담겨 있다
     const src = await Promise.all(L.map(async (l) => ({ l, m: await json("hero-" + l), c: await image("hero-" + l), d: await image(`hero-${l}-d`) })));
-    const keys = Object.keys(src[0].m).filter((k) => (pick ? pick(k) : !skip.test(k)));
+    const keys = Object.keys(Object.assign({}, ...src.map((s) => s.m))).filter((k) => (pick ? pick(k) : !skip.test(k)));
     for (const s of src) {
       if (pick) continue;
       const read = (im) => { const c = canvas(im.width, im.height), g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(im, 0, 0); return new Uint32Array(g.getImageData(0, 0, im.width, im.height).data.buffer); };
@@ -85,7 +86,7 @@
       for (const s of src) {
         const f = s.m[k];
         if (!f) continue;
-        const bias = BIAS[s.l] ?? BIAS[s.l.replace(/\d$/, s.l[0] === "c" ? "" : 0)], fw = f[2], fh = f[3], sx = f[4] - ox, sy = f[5] - oy;
+        const l = s.l.replace(/k$/, ""), bias = BIAS[l] ?? BIAS[l.replace(/\d$/, l[0] === "c" ? "" : 0)], fw = f[2], fh = f[3], sx = f[4] - ox, sy = f[5] - oy;
         const cp = s.cp || crop(s.c, f[0], f[1], fw, fh), dp = s.dp || crop(s.d, f[0], f[1], fw, fh), st = s.cp ? s.w : fw, at = s.cp ? f[1] * s.w + f[0] : 0;
         for (let j = 0; j < fh; j++) for (let i = 0; i < fw; i++) {
           const q = at + j * st + i, c = cp[q];

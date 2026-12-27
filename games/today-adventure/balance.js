@@ -12,7 +12,7 @@
   const R = Math.round;
 
   // ── 성장 ──────────────────────────────────────────
-  const maxLevel = 50; // 100·200 으로 늘리려면 이 값과 지역/던전 목록만 늘린다
+  const maxLevel = 60; // 51~60 은 오래 키우는 사람의 목표 (한 단계마다 25%씩 더 걸린다)
   const hero = {
     base: { atk: 10, def: 5, hp: 100, crit: 50, aspd: 100 }, // crit 천분율 · aspd 100 = 초당 1번
     perLevel: { atk: 3, def: 2, hp: 22 },
@@ -30,7 +30,7 @@
   });
   /** 레벨 L → L+1 에 필요한 경험치: 그 레벨 사냥터에서 걸리는 시간(시간 단위)으로 정한다 */
   const xpNeed = [0];
-  for (let L = 1; L < maxLevel; L++) xpNeed.push(R((900 * mobStat(L).xp * (0.012 + 0.0095 * L * L)) / 5) * 5);
+  for (let L = 1; L < maxLevel; L++) xpNeed.push(R((900 * mobStat(Math.min(50, L)).xp * (0.012 + 0.0095 * Math.min(50, L) * Math.min(50, L)) * (L < 50 ? 1 : 1.25 ** (L - 49))) / 5) * 5);
 
   // ── 지역 · 몬스터 40종 (한 지역 8종, 레벨 1~50) ─────────────────────────────
   const zones = [
@@ -183,9 +183,9 @@
   ];
   floors.forEach((f, i) => (f.power = floorPower[i] || 0));
 
-  // ── 직업 3종 · 스킬 7개씩 ──────────────────────────
+  // ── 직업 5종 · 스킬 7개씩 ──────────────────────────
   // 0 하나를 세게 · 1 모두 · 2 막기(직업마다 막는 방식이 다름) · 3 치명타 · 4~6 은 직업마다 다르다. 배우는 레벨은 같다 (전직해도 스킬 레벨이 이어진다)
-  // 덧붙는 값: way(막기) dodge 피하고 빨라짐 · barrier 대신 맞는 보호막 / all 모두 · hits 여러 번 · heal 최대 체력의 천분율 회복 · stun 멈추는 시간(0.1초)
+  // 덧붙는 값: way(막기) dodge 피하고 빨라짐 · barrier 대신 맞는 보호막 · counter 되돌려 주기 / all 모두 · hits 여러 번 · heal 최대 체력의 천분율 회복 · stun 멈추는 시간(0.1초)
   // mul: 피해 배율(천분율) · cd/dur: 0.1초 단위 · mp: 0~100
   const jobSkills = (rows) => rows.map(([id, name, desc, mul, mulUp, cd, mp, dur, more], i) => ({ id, name, desc, mul, mulUp, cd, mp, dur, all: i === 1 ? 1 : 0, hits: 1, heal: 0, stun: 0, ...more, minLevel: [1, 3, 5, 8, 14, 24, 36][i] }));
   // stat: 직업 능력치 보정 (%) · crit 은 더하는 값(천분율) · range: 화면에서 떨어져 싸우는 거리
@@ -223,13 +223,35 @@
         ["moon", "달빛 치유", "달님의 빛이 내 체력을 크게 채워 주고, 맨 앞의 적에게도 쏟아져요.", 1500, 120, 220, 34, 0, { heal: 340 }],
         ["meteor", "유성 폭풍", "하늘이 열리며 유성이 네 번 쏟아져 모든 적을 덮쳐요.", 1450, 115, 420, 52, 0, { all: 1, hits: 4 }],
       ]) },
+    { id: "paladin", name: "성기사", short: "빛나는 망치와 방패로 끝까지 버텨요.", tags: ["가장 튼튼함", "스스로 회복"], stat: { atk: 96, def: 116, hp: 108, aspd: 94 }, crit: 0, range: 0,
+      weapons: ["초보자의 망치", "광부의 강철망치", "달빛 은망치", "화염 철퇴", "용의 성망치"],
+      skills: jobSkills([
+        ["holy", "빛의 망치", "빛을 모은 망치로 맨 앞의 적을 힘껏 내려쳐요.", 2500, 175, 50, 22, 0],
+        ["lightwave", "빛의 파동", "둥근 빛이 퍼져 나가 모든 적을 밀어내요.", 1350, 108, 80, 30, 0],
+        ["aegis", "수호의 방패", "방패를 들어 받는 피해를 줄이고, 그 순간 체력도 조금 채워요. 보스의 강타를 막으면 보스가 기절하고 마나를 돌려받아요.", 520, 16, 90, 16, 25, { heal: 60 }],
+        ["focus", "신의 가호", "잠시 동안 치명타 확률이 크게 올라요.", 300, 25, 150, 26, 60],
+        ["judge", "심판의 망치", "하늘에서 커다란 빛의 망치가 떨어져 맨 앞의 적을 치고, 모든 적을 잠시 기절시켜요.", 5400, 390, 130, 30, 0, { stun: 12 }],
+        ["angel", "천사의 손길", "하얀 날개가 나를 감싸 체력을 크게 채우고, 모든 적에게도 빛이 쏟아져요.", 1000, 80, 220, 34, 0, { all: 1, heal: 300 }],
+        ["heaven", "천상의 빛", "구름 사이로 빛기둥이 세 번 쏟아져 모든 적을 물리치고, 내 체력도 채워 줘요.", 1750, 140, 410, 52, 0, { all: 1, hits: 3, heal: 150 }],
+      ]) },
+    { id: "monk", name: "무투가", short: "빠른 주먹과 발차기로 쉴 새 없이 몰아쳐요.", tags: ["공격 아주 빠름", "맞받아치기"], stat: { atk: 91, def: 100, hp: 105, aspd: 122 }, crit: 20, range: 0,
+      weapons: ["초보자의 권갑", "광부의 강철권갑", "달빛 은권갑", "화염 권갑", "용의 성권갑"],
+      skills: jobSkills([
+        ["fist", "바위 깨기", "한 걸음 크게 내디디며 맨 앞의 적에게 묵직한 주먹을 꽂아요.", 2350, 165, 44, 20, 0],
+        ["whirl", "회오리 차기", "뛰어올라 빙글 돌며 모든 적을 걷어차요.", 1350, 108, 74, 28, 0],
+        ["counter", "맞받아치기", "공격을 흘려 피해를 줄이고, 때린 적에게 그대로 되돌려 줘요. 보스의 강타를 흘리면 보스가 기절하고 마나를 돌려받아요.", 480, 16, 90, 16, 25, { way: "counter" }],
+        ["focus", "기 모으기", "잠시 동안 치명타 확률이 크게 올라요.", 300, 25, 150, 26, 60],
+        ["flurry", "번개 연타", "맨 앞의 적에게 눈에 안 보일 만큼 빠른 주먹을 열 번 날려요.", 560, 43, 100, 27, 0, { hits: 10 }],
+        ["uprise", "용오름 차기", "회오리를 타고 솟구쳐 올라 모든 적을 띄우고 잠시 기절시켜요.", 2300, 190, 195, 37, 0, { all: 1, stun: 14 }],
+        ["kiwave", "푸른 기운포", "온 힘을 두 손에 모아 거대한 푸른 기운을 쏘아요. 모든 적이 다섯 번 맞아요.", 1100, 88, 410, 51, 0, { all: 1, hits: 5 }],
+      ]) },
   ];
   const skill = { maxLevel: 10, goldBase: 200, goldPow: 23, levelStep: 4 }; // 스킬 레벨 n+1 은 캐릭터 레벨 n*4 부터
   const skillCost = [0];
   for (let n = 1; n < skill.maxLevel; n++) skillCost.push(R((skill.goldBase * Math.pow(skill.goldPow / 10, n - 1)) / 10) * 10);
 
   /** 던전 전투 공통 규칙 (서버 다시 계산과 화면이 함께 씀) */
-  const fight = { mpStart: 500, mpMax: 1000, mpRegen: 6, waveGap: 10, heavyEvery: 3, chargeTicks: 16, heavyMul: 3000, stunTicks: 25, parryMp: 200, dodgeHaste: 130 };
+  const fight = { mpStart: 500, mpMax: 1000, mpRegen: 6, waveGap: 10, heavyEvery: 3, chargeTicks: 16, heavyMul: 3000, stunTicks: 25, parryMp: 200, dodgeHaste: 130, counter: 1200 };
 
   // ── 마을 상점 (값 = 내 레벨 몬스터 몇 마리 어치 골드) ──
   const shop = { kills: [12, 12, 260], perRun: 3, cap: 30, heal: 40, mana: 400, cd: 120 }; // 체력 물약(%) · 마나 물약 · 장비 상자. 물약은 한 판에 종류마다 perRun 개
@@ -241,6 +263,7 @@
     { id: "rare", name: "희귀", mul: 150, subs: 2, color: "#3f8cff" },
     { id: "epic", name: "영웅", mul: 185, subs: 3, color: "#a457f0" },
     { id: "legend", name: "전설", mul: 230, subs: 4, color: "#ff9d1f" },
+    { id: "mythic", name: "신화", mul: 265, subs: 4, color: "#ff4f7b" },
   ];
   // 값 = (a + b × 아이템레벨) ÷ 10
   const slots = [
@@ -281,6 +304,17 @@
     { id: "dun1", name: "던전 1회 도전", type: "dungeon", n: 1, goldKills: 40, xpKills: 30 },
     { id: "boss1", name: "보스 1회 처치", type: "boss", n: 1, goldKills: 100, xpKills: 50 },
     { id: "all", name: "오늘의 퀘스트 모두 완료", type: "all", n: 6, goldKills: 150, xpKills: 80, box: 1 },
+    // min: 이 레벨부터 보인다 · mats: [가루, 결정, 정수, 연구 노트, 펫 조각] · week: 월요일 오전 9시에 바뀐다 (주간 시즌과 같은 시각)
+    { id: "x_item3", name: "장비 3개 획득", type: "item", n: 3, goldKills: 30, xpKills: 10, min: 11, mats: [15, 0, 0, 0, 0] },
+    { id: "x_dun3", name: "던전 · 탑 3회 도전", type: "dungeon", n: 3, goldKills: 40, xpKills: 20, min: 11, mats: [0, 2, 0, 8, 0] },
+    { id: "x_raid1", name: "함께 보스 1회 도전", type: "raid", n: 1, goldKills: 40, xpKills: 20, min: 11, mats: [0, 0, 0, 0, 10] },
+    { id: "w_kill", name: "몬스터 5,000마리 처치", type: "kill", n: 5000, goldKills: 300, xpKills: 150, min: 11, week: 1, mats: [60, 0, 0, 20, 0] },
+    { id: "w_item", name: "장비 30개 획득", type: "item", n: 30, goldKills: 200, xpKills: 80, min: 11, week: 1, mats: [0, 10, 0, 0, 0] },
+    { id: "w_enh", name: "장비 10회 강화", type: "enhance", n: 10, goldKills: 300, xpKills: 80, min: 11, week: 1, mats: [80, 0, 0, 0, 0] },
+    { id: "w_win", name: "던전 · 탑 20층 깨기", type: "win", n: 20, goldKills: 300, xpKills: 150, min: 11, week: 1, mats: [0, 6, 1, 20, 0] },
+    { id: "w_boss", name: "보스 5회 처치", type: "boss", n: 5, goldKills: 300, xpKills: 150, min: 11, week: 1, mats: [0, 8, 2, 0, 0] },
+    { id: "w_raid", name: "함께 보스 5회 도전", type: "raid", n: 5, goldKills: 200, xpKills: 100, min: 11, week: 1, mats: [0, 0, 0, 0, 40] },
+    { id: "w_all", name: "주간 퀘스트 모두 완료", type: "wall", n: 6, goldKills: 600, xpKills: 300, min: 11, week: 1, box: 2, mats: [0, 10, 3, 0, 40] },
   ];
 
   // ── 업적 → 칭호 ────────────────────────────────────
@@ -298,6 +332,12 @@
     { id: "a_boss3", title: "묘지의 등불", name: "리치 처치", stat: "floors", n: 30, gold: 3000 },
     { id: "a_boss4", title: "불꽃 정복자", name: "이프리트 처치", stat: "floors", n: 40, gold: 6000 },
     { id: "a_boss5", title: "용을 이긴 자", name: "아우렐리온 처치", stat: "floors", n: 50, gold: 15000 },
+    { id: "a_lv60", title: "별을 품은 자", name: "레벨 60 달성", stat: "level", n: 60, gold: 50000 },
+    { id: "a_codex50", title: "꼼꼼한 수집가", name: "장비 도감 50칸 채우기", stat: "codex", n: 50, gold: 5000 },
+    { id: "a_codex150", title: "도감 박사", name: "장비 도감 150칸 채우기", stat: "codex", n: 150, gold: 30000 },
+    { id: "a_pet8", title: "몬스터의 친구", name: "펫 8마리와 친구 되기", stat: "pets", n: 8, gold: 5000 },
+    { id: "a_tower25", title: "탑을 오르는 자", name: "무한의 탑 25층", stat: "tower", n: 25, gold: 8000 },
+    { id: "a_tower50", title: "구름 위의 모험가", name: "무한의 탑 50층", stat: "tower", n: 50, gold: 30000 },
   ];
 
   // ── 주간 시즌 보상 (주간 획득 경험치 순위) ─────────
@@ -311,6 +351,108 @@
     ],
   };
 
+  // ── 레벨 11부터 열리는 오래 키우기 (레벨 10 까지는 아래 값이 아무 데도 쓰이지 않는다) ─────────
+  // 능력 이름: ‰(천분율) atkp defp hpp 공격 · 방어 · 체력 / crit cdmg 치명타 확률 · 피해 / aspd 공격 속도(100 = 초당 1번에 더함) / skd 스킬 피해 · aoe 모두 치는 스킬 · boss 보스 피해
+  //  eva 회피 · dr 피해 감소 · regen 1초마다 체력 · dot 1초마다 공격력의 ‰ 화상 / gold xp move 골드 · 경험치 · 걷는 속도
+  //  핵심 특성: rage 체력 절반 아래에서 피해 · thorn 맞으면 되돌림 · exec 약해진 적에게 · dbl 네 번째마다 한 번 더 · crmp 치명타마다 마나 · hunt 같은 보스를 칠수록 · chain 쓰러지며 폭발 · flow 스킬을 싸고 빠르게 · spread 화상이 모두에게 · holy 강타를 막으면 회복
+  const grow = {
+    open: { forge: 11, trait: 12, pet: 13, research: 15, tower: 16, trans: 20 },
+    cap: { atkp: 500, defp: 500, hpp: 600, crit: 300, aspd: 40, cdmg: 900, skd: 500, aoe: 300, boss: 500, eva: 200, dr: 250, regen: 8, dot: 600, gold: 400, xp: 300, move: 300 },
+    /** 재료 다섯 가지 */
+    mats: [
+      { name: "장비 가루", from: "일반 · 고급 장비 분해, 사냥" }, { name: "빛나는 결정", from: "희귀 이상 장비 분해, 보스, 용암동굴" }, { name: "별빛 정수", from: "전설 · 신화 장비 분해, 보스, 탑" },
+      { name: "연구 노트", from: "던전, 탑, 지하묘지" }, { name: "펫 조각", from: "함께 보스, 퀘스트, 숲" },
+    ],
+    // 추가 옵션: 희귀 1 · 영웅 2 · 전설 3 · 신화 4개. slots 부위에만 붙고, 값은 v[0]~v[1] (아이템 레벨 50 기준, (50+레벨)% 로 커진다)
+    optN: [0, 0, 1, 2, 3, 4],
+    opts: {
+      atkp: { slots: [0, 3], v: [15, 40] }, cdmg: { slots: [0, 5], v: [40, 100] }, crit: { slots: [0, 3, 5], v: [8, 24] }, aspd: { slots: [0, 3, 4], v: [1, 4] },
+      hpp: { slots: [1, 2, 4], v: [20, 50] }, defp: { slots: [1, 2], v: [20, 50] }, eva: { slots: [1, 4], v: [8, 22] }, dr: { slots: [1, 2], v: [8, 22] }, regen: { slots: [2, 4], v: [1, 2] },
+      skd: { slots: [0, 3, 5], v: [25, 60] }, boss: { slots: [0, 2, 5], v: [25, 60] }, gold: { slots: [4, 5], v: [20, 50] }, xp: { slots: [1, 5], v: [15, 40] }, move: { slots: [4], v: [30, 70] },
+    },
+    // 지역 세트 (번호 = 지역). 희귀 이상에서만 나온다
+    sets: [
+      { name: "숲의 수호자", fx: { 2: { hpp: 50, regen: 1 }, 4: { xp: 60, gold: 80 }, 6: { hpp: 80, regen: 2, eva: 30 } } },
+      { name: "고대 광부", fx: { 2: { defp: 60, gold: 50 }, 4: { dr: 50, hpp: 50 }, 6: { thorn: 400, defp: 80 } } },
+      { name: "망령의 기사", fx: { 2: { crit: 20 }, 4: { cdmg: 130 }, 6: { exec: 200, crit: 30 } } },
+      { name: "화염 군주", fx: { 2: { atkp: 35 }, 4: { skd: 100 }, 6: { dot: 180, atkp: 40 } } },
+      { name: "고대 용기사", fx: { 2: { boss: 60 }, 4: { atkp: 40, hpp: 50 }, 6: { boss: 120, cdmg: 120 } } },
+    ],
+    // 보스 전용 장비 (번호 = 던전): 그 보스에게서만, 영웅 등급 이상
+    uniques: [
+      { slot: 1, name: "킹슬라임의 젤리 왕관", x: { hpp: 60, regen: 2 } }, { slot: 5, name: "수정 심장 반지", x: { skd: 70, dr: 30 } }, { slot: 3, name: "리치의 저주 장갑", x: { dot: 150, crit: 20 } },
+      { slot: 4, name: "이프리트의 불꽃 장화", x: { aspd: 5, atkp: 30, move: 60 } }, { slot: 2, name: "황금룡의 비늘 갑옷", x: { boss: 90, dr: 30, hpp: 40 } },
+    ],
+    setPct: 25, // 레벨 11 이상 희귀 장비가 그 지역 세트일 확률 %
+    mythicTier: 2, // 신화는 지하묘지 단계부터
+    // 레벨 11 이상이 보스를 이길 때: 등급 확률(천분율) · 세트 % · 전용 장비 % · 장비가 나올 확률 % · 재료
+    boss: { drop: [[0, 300, 480, 200, 20, 0], [0, 260, 480, 230, 30, 0], [0, 200, 480, 270, 47, 3], [0, 150, 470, 310, 65, 5], [0, 100, 450, 350, 92, 8]], set: 45, uniq: 5, itemPct: 80, mats: [[10, 1, 0, 6, 6], [12, 2, 0, 6, 4], [14, 2, 1, 10, 4], [16, 5, 1, 8, 4], [20, 4, 2, 10, 6]] },
+    floorMats: [4, 0, 0, 3, 0], // 보통 층을 깰 때마다
+    // 사냥 재료 (한 마리당 만분율): 지역마다 잘 나오는 것이 다르다. 오늘의 축복 지역은 재료 두 배 · 경험치와 골드 +%
+    hunt: [[30, 0, 0, 5, 20], [70, 5, 0, 6, 6], [35, 3, 0, 20, 6], [35, 12, 0, 8, 7], [40, 6, 1, 10, 9]],
+    bless: { mats: 2, pct: 15 },
+    // 분해 (등급마다) · 초월에 쓴 정수는 refund % 만큼 돌려준다
+    salvage: [[1, 0, 0], [3, 0, 0], [6, 1, 0], [10, 4, 0], [15, 8, 2], [20, 14, 5]], refund: 70,
+    dust: { pct: 15, base: 8 }, // 강화할 때 가루를 (강화+1)×base 개 쓰면 성공 확률 +pct
+    reroll: { crystal: [0, 0, 3, 5, 8, 12], goldKills: 300, lock: 2 }, // 옵션 다시 뽑기 · 하나를 잠그면 결정이 lock 배
+    craft: { mats: [60, 15, 0, 0, 0], goldKills: 1500, drop: [0, 0, 720, 245, 35, 0] }, // 고른 지역 세트의 고른 부위
+    trans: { max: 5, pct: 8, crystal: [10, 15, 20, 30, 40], essence: [2, 4, 6, 9, 13], goldKills: 3000 }, // +10 뒤의 초월: 실패 없음
+    // 도감: 이 칸 수를 채울 때마다 x 가 한 번씩 더해진다
+    codex: { at: [10, 25, 45, 70, 100, 130, 160, 185, 200], x: { atkp: 4, defp: 4, hpp: 6 } },
+    // 특성 = 직업마다 세 갈래. 점수는 레벨 12부터 2레벨마다 1점. [능력, 1점마다, 이름] ×3 (5점씩, 앞에 0 · 3 · 6점을 쓰면 열림) + 핵심(10점)
+    trait: {
+      max: 5, need: [0, 3, 6, 10], resetKills: 150,
+      jobs: [
+        [
+          { name: "공격형", nodes: [["atkp", 12, "힘 기르기"], ["skd", 14, "기술 연마"], ["boss", 14, "거인 사냥"]], key: ["rage", 250, "투지", "체력이 절반 아래면 주는 피해 +25%"] },
+          { name: "방어형", nodes: [["hpp", 16, "단단한 몸"], ["defp", 16, "두꺼운 갑옷"], ["dr", 8, "버티기"]], key: ["thorn", 700, "가시 방패", "맞을 때마다 공격력의 70%를 되돌려 줘요"] },
+          { name: "치명타형", nodes: [["crit", 8, "날카로운 눈"], ["cdmg", 24, "급소 찌르기"], ["atkp", 8, "칼날 갈기"]], key: ["exec", 350, "마무리 일격", "체력이 30% 아래인 적에게 피해 +35%"] },
+        ],
+        [
+          { name: "공격 속도형", nodes: [["aspd", 2, "빠른 손"], ["atkp", 8, "가벼운 화살"], ["eva", 8, "바람 타기"]], key: ["dbl", 1, "이어 쏘기", "기본 공격 네 번째마다 화살을 한 번 더 쏴요"] },
+          { name: "치명타형", nodes: [["crit", 8, "매의 눈썰미"], ["cdmg", 24, "약점 노리기"], ["skd", 12, "정신 집중"]], key: ["crmp", 25, "약점 포착", "치명타가 터질 때마다 마나 2.5를 돌려받아요"] },
+          { name: "보스 특화형", nodes: [["boss", 18, "큰 표적"], ["atkp", 8, "강한 활시위"], ["dr", 7, "거리 두기"]], key: ["hunt", 12, "사냥꾼의 집념", "같은 보스를 맞힐수록 피해가 올라요 (최대 +24%)"] },
+        ],
+        [
+          { name: "광역 공격형", nodes: [["aoe", 22, "넓은 마법"], ["atkp", 9, "마력 모으기"], ["hpp", 14, "마법 옷감"]], key: ["chain", 900, "연쇄 폭발", "적이 쓰러질 때 폭발해 나머지에게 공격력의 90% 피해를 줘요"] },
+          { name: "스킬 피해형", nodes: [["skd", 16, "주문 연구"], ["crit", 7, "맑은 정신"], ["cdmg", 20, "마력 폭주"]], key: ["flow", 140, "마나 순환", "스킬의 마나와 다시 쓰기 시간이 14% 줄어요"] },
+          { name: "지속 피해형", nodes: [["dot", 34, "꺼지지 않는 불"], ["hpp", 14, "따뜻한 불씨"], ["regen", 1, "생명의 불꽃"]], key: ["spread", 1, "번지는 불씨", "하나만 맞혀도 모든 적이 불타요"] },
+        ],
+        [
+          { name: "수호형", nodes: [["hpp", 16, "굳센 믿음"], ["defp", 16, "빛나는 갑옷"], ["dr", 8, "흔들림 없는 마음"]], key: ["holy", 120, "빛의 보답", "보스의 강타를 막으면 체력 12%를 회복해요"] },
+          { name: "심판형", nodes: [["atkp", 12, "무거운 망치"], ["boss", 16, "악을 벌하는 힘"], ["skd", 14, "빛 모으기"]], key: ["exec", 350, "마지막 심판", "체력이 30% 아래인 적에게 피해 +35%"] },
+          { name: "축복형", nodes: [["regen", 1, "따뜻한 빛"], ["aoe", 22, "넓게 퍼지는 빛"], ["hpp", 12, "축복받은 몸"]], key: ["flow", 140, "기도의 흐름", "스킬의 마나와 다시 쓰기 시간이 14% 줄어요"] },
+        ],
+        [
+          { name: "연타형", nodes: [["aspd", 2, "빠른 주먹"], ["atkp", 8, "단단한 주먹"], ["skd", 12, "호흡 가다듬기"]], key: ["dbl", 1, "이어 치기", "기본 공격 네 번째마다 한 번 더 때려요"] },
+          { name: "급소형", nodes: [["crit", 8, "급소 보기"], ["cdmg", 24, "정확한 한 방"], ["boss", 14, "큰 상대 넘기기"]], key: ["crmp", 25, "기 돌리기", "치명타가 터질 때마다 마나 2.5를 돌려받아요"] },
+          { name: "반격형", nodes: [["hpp", 14, "강한 몸"], ["eva", 8, "물 흐르듯"], ["dr", 7, "힘 흘리기"]], key: ["thorn", 700, "되받아치기", "맞을 때마다 공격력의 70%를 되돌려 줘요"] },
+        ],
+      ],
+    },
+    // 펫 16마리: 능력 값 = a + b × 레벨 ÷ 10. 대표 펫의 능력만 쓰인다. 레벨은 진화할 때마다 10씩 더 오른다
+    pet: {
+      egg: 40, weight: [400, 320, 190, 70, 20], lv: 10, evolve: [[2, 40], [5, 100]], need: [20, 10], feed: { dust: 10, goldKills: 8, xp: 25 }, killXp: 40, dupXp: 60, dex: 2,
+      list: [
+        ["berryslime", "말랑이", 0, "hpp", 10, 10], ["mushroom", "버섯돌이", 0, "eva", 6, 4], ["rabbit", "깡총이", 0, "move", 30, 20], ["skeleton", "달그락", 0, "atkp", 6, 6],
+        ["fox", "여우비", 1, "gold", 20, 15], ["crystalbat", "반짝날개", 1, "crit", 6, 5], ["mossgolem", "이끼돌", 1, "defp", 20, 12], ["fireslime", "불꽃방울", 1, "dot", 20, 15],
+        ["goldbug", "금풍뎅이", 2, "gold", 40, 25], ["moonwolf", "달빛이", 2, "cdmg", 40, 25], ["ghost", "포근유령", 2, "eva", 14, 9], ["hellhound", "활활이", 2, "aspd", 2, 1],
+        ["firedrake", "꼬마 불용", 3, "skd", 30, 18], ["boneking", "뼈대장", 3, "boss", 30, 22],
+        ["babydragon", "아기 용", 4, "atkp", 24, 14], ["goldslime", "황금이", 4, "xp", 40, 18],
+      ].map(([art, name, r, k, a, b]) => ({ art, name, r, k, a, b })),
+    },
+    // 영구 연구 20단계씩
+    research: {
+      max: 20, note: [4, 3], goldKills: [200, 250],
+      list: [["atkp", 4, "공격 연구"], ["defp", 5, "방어 연구"], ["hpp", 5, "체력 연구"], ["cdmg", 10, "치명타 연구"], ["gold", 8, "골드 연구"], ["xp", 6, "경험치 연구"]].map(([k, v, name]) => ({ k, v, name })),
+    },
+    // 무한의 탑: 1층 = 레벨 11 몬스터, 한 층에 1레벨씩. 5층마다 보스
+    tower: { tries: 5, lv: 10, hp: [170, 4], atk: [70, 10], bossHp: 11, xpKills: 10, goldKills: 25, repeatPct: 40, note: [2, 10], boss: [0, 3, 1, 4, 6], essence: 25, drop: [0, 0, 640, 300, 55, 5] },
+    // 함께 보스: 이긴 보상마다 재료 · 지난 날 피해 순위 보상 [순위까지, 재료]
+    raid: { mats: [4, 0, 0, 2, 2], ranks: [[1, [0, 12, 3, 0, 25]], [3, [0, 8, 2, 0, 18]], [10, [0, 5, 1, 0, 12]], [0, [10, 0, 0, 4, 5]]] },
+    titles: { tower: "탑의 정복자", boss: "보스의 라이벌" }, // 주간 1위
+  };
+
   const limits = { perMinute: 80, nameMin: 2, nameMax: 10, renameHours: 24 };
 
   // 함께 보스: 한 번 잘 싸우면 1000 을 깎는다. n번째 힘의 체력 = hp × n
@@ -320,6 +462,6 @@
 
   return {
     version: 1, maxLevel, startGold: 100, hero, xpNeed, zones, mobs, bossId, bosses, hunt, field, dungeons, dungeon, floors,
-    jobs, skill, skillCost, fight, rarities, slots, subs, item, drop, missions, achievements, season, limits, shop, raid, town,
+    jobs, skill, skillCost, fight, rarities, slots, subs, item, drop, missions, achievements, season, limits, shop, raid, town, grow,
   };
 });

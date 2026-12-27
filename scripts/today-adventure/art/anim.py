@@ -141,6 +141,25 @@ CAST = [
     (1.0, {"torso": (4, 0, 0), "armR": (-20, 16, 0), "foreR": (-30, 0, 0), "staff": (22, -28, 0), "z": -.02}),
 ]
 
+# 무투가: 오른 주먹 → 왼 주먹 지르기 · 뛰어올라 돌려차기
+_HORSE = {"legR": (22, 5, 0), "legL": (-26, -5, 0), "shinR": (14, 0, 0), "shinL": (16, 0, 0)}
+PUNCH = [
+    (0.0, {**_HORSE, "torso": (4, 0, -26), "head": (0, 0, 18), "armR": (28, 14, 0), "foreR": (-100, 0, 0), "armL": (-58, -4, 0), "foreL": (-62, 0, 0), "z": -.05}),
+    (0.30, {**_HORSE, "torso": (12, 0, 40), "head": (-6, 0, -28), "armR": (-92, 14, 0), "foreR": (0, 0, 0), "armL": (30, -16, 0), "foreL": (-104, 0, 0), "z": -.06, "y": -.20, "cape0": (30, 0, 0)}),
+    (0.46, {**_HORSE, "torso": (12, 0, 40), "head": (-6, 0, -28), "armR": (-90, 14, 0), "foreR": (-4, 0, 0), "armL": (30, -16, 0), "foreL": (-104, 0, 0), "z": -.06, "y": -.20, "cape0": (26, 0, 0)}),
+    (0.72, {**_HORSE, "torso": (12, 0, -38), "head": (-6, 0, 28), "armL": (-92, -14, 0), "foreL": (0, 0, 0), "armR": (30, 16, 0), "foreR": (-104, 0, 0), "z": -.06, "y": -.22, "cape0": (30, 0, 0)}),
+    (1.0, {"torso": (4, 0, -10), "armR": (-40, 10, 0), "foreR": (-80, 0, 0), "armL": (-44, -8, 0), "foreL": (-70, 0, 0), "legR": (10, 4, 0), "legL": (-14, -4, 0), "z": -.03, "y": -.03}),
+]
+_TUCK = {"armR": (-40, 30, 0), "foreR": (-90, 0, 0), "armL": (-50, -30, 0), "foreL": (-90, 0, 0)}
+KICK = [
+    (0.0, {**_TUCK, "torso": (16, 0, -20), "legR": (-34, 3, 0), "legL": (-34, -3, 0), "shinR": (62, 0, 0), "shinL": (62, 0, 0), "footR": (-26, 0, 0), "footL": (-26, 0, 0), "z": -.15}),
+    (0.25, {**_TUCK, "torso": (-8, 0, -40), "hips": (0, 0, -30), "legR": (-70, 0, 0), "legL": (10, -4, 0), "shinR": (100, 0, 0), "shinL": (40, 0, 0), "jump": .34, "cape0": (30, 0, 0)}),
+    (0.45, {"torso": (-24, 0, -14), "head": (16, 0, 10), "hips": (0, 0, -8), "armR": (30, 50, 0), "foreR": (-30, 0, 0), "armL": (-40, -56, 0), "foreL": (-40, 0, 0), "legR": (-98, 0, 0), "legL": (26, -4, 0), "shinR": (2, 0, 0), "shinL": (70, 0, 0), "footR": (-10, 0, 0), "jump": .42, "y": -.18, "cape0": (60, 0, 0), "cape1": (24, 0, 0)}),
+    (0.66, {"torso": (-24, 0, -4), "head": (16, 0, 4), "hips": (0, 0, 2), "armR": (34, 54, 0), "foreR": (-30, 0, 0), "armL": (-30, -60, 0), "foreL": (-40, 0, 0), "legR": (-96, 0, 0), "legL": (28, -4, 0), "shinR": (2, 0, 0), "shinL": (74, 0, 0), "footR": (-10, 0, 0), "jump": .32, "y": -.22, "cape0": (56, 0, 0), "cape1": (20, 0, 0)}),
+    (0.85, {**_TUCK, **_HORSE, "torso": (18, 0, 10), "head": (-12, 0, 0), "z": -.12, "y": -.10, "cape0": (40, 0, 0)}),
+    (1.0, {"torso": (4, 0, 0), "armR": (-34, 10, 0), "foreR": (-70, 0, 0), "armL": (-38, -10, 0), "foreL": (-70, 0, 0), "z": -.03}),
+]
+
 
 def idle(J, t):
     s, c = math.sin(2 * math.pi * t), math.cos(2 * math.pi * t)
@@ -156,6 +175,8 @@ ANIMS = {
     "skill": (8, lambda J, t: apply(J, keys(SKILL, t)), ["shout"] * 8),
     "shoot": (6, lambda J, t: apply(J, keys(SHOOT, t)), ["open"] * 3 + ["shout"] * 2 + ["open"]),
     "cast": (6, lambda J, t: apply(J, keys(CAST, t)), ["open"] + ["shout"] * 4 + ["open"]),
+    "punch": (6, lambda J, t: apply(J, keys(PUNCH, t)), ["shout"] * 5 + ["open"]),
+    "kick": (8, lambda J, t: apply(J, keys(KICK, t)), ["shout"] * 7 + ["open"]),
     "hit": (2, lambda J, t: apply(J, keys(HIT, t)), ["hurt"] * 2),
     "die": (6, lambda J, t: apply(J, keys(DIE, t)), ["hurt"] * 4 + ["blink"] * 2),
     "win": (6, lambda J, t: apply(J, keys(WIN, t)), ["happy"] * 6),

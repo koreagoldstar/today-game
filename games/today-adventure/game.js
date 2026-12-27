@@ -18,18 +18,18 @@
   const tiers = (eq) => Object.fromEntries(Object.entries(eq || {}).map(([s, i]) => [s, i.tier]));
   const heroArt = (c) => SPR.heroTag(c.equip, c.decor, c.job);
   const sceneBg = (z) => (memo["bg" + z] = memo["bg" + z] || A.scenes[z]().slice(0, 4).map((s) => `url("data:image/svg+xml,${encodeURIComponent(s)}")`).reverse().join(","));
-  const itemName = (i, j = job()) => (i.slot ? B.slots[i.slot].names : B.jobs[j].weapons)[i.tier];
+  const itemName = (i, j = job()) => (i.uniq != null ? B.grow.uniques[i.uniq].name : (i.slot ? B.slots[i.slot].names : B.jobs[j].weapons)[i.tier]);
   const STAT = { atk: "공격력", def: "방어력", hp: "체력", crit: "치명타", aspd: "공격 속도" };
   const statText = (k, v) => (k === "crit" ? (v / 10).toFixed(1) + "%" : k === "aspd" ? (v / 100).toFixed(2) : num(v));
   const ERR = {
     net: "연결이 불안정해요. 잠시 뒤에 다시 해 주세요.", auth: "다시 접속해 주세요.", bad_request: "처리하지 못했어요. 다시 해 주세요.", rate: "조금만 천천히 눌러 주세요.", locked: "아직 잠겨 있어요.",
     no_item: "장비를 찾을 수 없어요.", no_gold: "골드가 모자라요.", pot_full: `물약은 종류마다 ${B.shop.cap}개까지 들고 다닐 수 있어요.`, max: "이미 최고 단계예요.", bag_full: "가방이 가득 찼어요.", no_entry: "오늘 입장 횟수를 다 썼어요. 오전 9시에 다시 채워져요.", no_potion: "물약이 없어요. 마을 상점에서 살 수 있어요.", no_run: "끝난 전투예요.",
-    not_ready: "아직 받을 수 없어요.", already: "이미 받았어요.", bad_name: "이름은 한글 · 영어 · 숫자 2~10자로 지어 주세요.", name_taken: "이미 있는 이름이에요.", too_soon: "이름은 하루에 한 번 바꿀 수 있어요.",
+    not_ready: "아직 받을 수 없어요.", already: "이미 받았어요.", bad_name: "이름은 한글 · 영어 · 숫자 2~10자로 지어 주세요.", name_taken: "이미 있는 이름이에요.", no_mats: "재료가 모자라요.", no_point: "특성 점수가 모자라요.", too_soon: "이름은 하루에 한 번 바꿀 수 있어요.",
   };
 
   let me = null, bag = [], tab = "hunt", busy = false, battle = null, auto = store("auto") !== "0", nowAt = 0, nowSrv = 0;
   let place = "town", autoHunt = store("autohunt") === "1", killed = {}, today = { kills: 0, xp: 0, gold: 0, at: Date.now() };
-  let view = { d: null, f: 1, sort: "power", r: -1, kind: "power" };
+  let view = { d: null, f: 1, sort: "power", r: -1, kind: "power", j: 0, bag: "", hero: "" };
   let hp = 1, hurtAt = 0; // 필드 체력 (0~1)
   let crowd = 0; // 지금 마을에 있는 다른 사람 수
   const popups = [];
@@ -74,7 +74,7 @@
   }
 
   // ───────────────────────── 작은 조각 ─────────────────────────
-  const tile = (i, extra = "", j = job()) => `<button type="button" class="it r${i.r}" style="--c:${B.rarities[i.r].color}" ${extra} aria-label="${B.rarities[i.r].name} ${itemName(i, j)}${i.plus ? " +" + i.plus : ""}">${itemArt(i.slot, i.tier, j)}${i.diff > 0 ? "<em>▲</em>" : ""}<b>${i.plus ? "+" + i.plus : "Lv" + i.lv}</b></button>`;
+  const tile = (i, extra = "", j = job()) => `<button type="button" class="it r${i.r}" style="--c:${B.rarities[i.r].color}" ${extra} aria-label="${B.rarities[i.r].name} ${itemName(i, j)}${i.plus ? " +" + i.plus : ""}${i.lock ? " 잠금" : ""}">${itemArt(i.slot, i.tier, j)}${i.diff > 0 ? "<em>▲</em>" : ""}${i.lock ? `<s>${pic("lock")}</s>` : ""}${i.trans ? `<u>${"★".repeat(i.trans)}</u>` : ""}<b>${i.plus ? "+" + i.plus : "Lv" + i.lv}</b></button>`;
   function toast(html, color) {
     const d = document.createElement("div");
     d.className = "toast";
@@ -100,6 +100,7 @@
     const b = m.querySelector(".btn:not(:disabled)");
     if (b && !m.querySelector("input")) b.focus({ preventScroll: true });
   }
+  const repaint = (html) => { popups[0].html = html; nextPopup(); };
   function closeModal() { popups.shift(); nextPopup(); }
   $("#modal").addEventListener("click", async (e) => {
     const p = popups[0];
@@ -126,31 +127,38 @@
       return r.data;
     } finally { if (!quiet) busy = false; }
   }
+  let GROW = null; // 레벨 11부터 열리는 화면 (grow.js)
+  const quest = (w) => B.missions.filter((m) => (!m.min || me.level >= m.min) && !!m.week === !!w);
+  const canTake = (m) => { const q = me.missions[m.id]; return q && q[1] && !q[2]; };
   const stand = () => (place === "town" ? STAGE.town() : STAGE.hunt(me.hunt));
   function apply(r, claim) {
     const old = me;
     me = r.me;
     nowSrv = r.now; nowAt = performance.now();
     if (r.data.bag) bag = r.data.bag;
+    GROW.learn(r.data.code);
     if (claim) for (const id in claim) killed[id] = Math.max(0, (killed[id] || 0) - claim[id]); else killed = {};
     const h = r.hunt;
     today.kills += h.kills; today.xp += h.xp; today.gold += h.gold;
     const loot = () => (h.off && h.kills > 0 ? offline(h) : (h.items || []).forEach(gotItem));
     if (battle || r.data.run) held.push(loot); // 획득 창이 전투를 가리지 않게 끝난 뒤에 보여 준다
     else loot();
-    if (old && me.level > old.level) levelUp(old);
+    if (r.data.mats && !r.data.result) toast(`재료 ${GROW.mats(r.data.mats)}`); // 전투에서 얻은 것은 결과 창에 나온다
+    if (old && me.level > old.level) { levelUp(old); GROW.levelled(old.level); }
     (r.got || []).forEach((g) => toast(`<i>${ic("rank")}</i>칭호 「${esc(g.title)}」 획득 · +${num(g.gold)}골드`));
     if (me.season && !popups.some((p) => p.opt.season)) seasonGift(me.season);
     store("look", JSON.stringify([Object.fromEntries([0, 1, 2, 3, 4].filter((i) => me.equip && me.equip[i]).map((i) => [i, 1])), me.decor, me.job || 0]));
-    if (STAGE.scene) { STAGE.setHero(me.equip, me.decor, me.job); if (!battle) stand(); }
+    if (STAGE.scene) { STAGE.setHero(me.equip, me.decor, me.job); STAGE.setPet(...GROW.pet()); if (!battle) stand(); }
     render();
+    if (!battle && !r.data.run) GROW.hello();
   }
   const held = [];
   const release = () => held.splice(0).forEach((f) => f());
   function gotItem(i) {
     if (i.sold) return toast(`가방이 가득 차서 ${esc(itemName(i))} 을(를) 팔았어요 · ${num(i.sold)}골드`);
     const r = B.rarities[i.r];
-    if (i.r >= 2) return modal(`<p style="color:${r.color};font-size:18px">${r.name} 장비 획득!</p><div class="wow" style="--c:${r.color}">${tile(i, "disabled")}</div><h2 style="color:${r.color}">${itemName(i)}</h2><p>${lines(i)}</p><div class="btns"><button class="btn dim" data-do="close">가방에 넣기</button><button class="btn gold" data-do="wear">바로 착용</button></div>`,
+    if (i.first) toast(`<i>${ic("codex")}</i>이 세상에서 처음 찾은 장비예요! 명예의 전당에 이름이 남아요.`, r.color);
+    if (i.r >= 2) return modal(`<p style="color:${r.color};font-size:18px">${r.name} 장비 획득!</p><div class="wow" style="--c:${r.color}">${tile(i, "disabled")}</div><h2 style="color:${r.color}">${itemName(i)}</h2><p>${lines(i)}${GROW.extra(i)}</p><div class="btns"><button class="btn dim" data-do="close">가방에 넣기</button><button class="btn gold" data-do="wear">바로 착용</button></div>`,
       { wear: async () => { if (await act("equip", { id: i.id })) { sound("ok"); closeModal(); } } }, { sound: i.r >= 3 ? "legend" : "loot" });
     toast(`${tile(i, "disabled")}<span>${itemName(i)} 획득!</span>`, r.color);
     sound("loot");
@@ -164,7 +172,7 @@
   }
   function offline(h) {
     const kept = h.items.filter((i) => !i.sold);
-    modal(`<h2>다녀오셨어요?</h2><p>${clock(h.sec)} 동안 모험가가 몬스터 ${num(h.kills)}마리를 잡았어요.<br><span class="muted">자리를 비운 보상은 최대 8시간까지 쌓여요.</span></p>${gainRow(h)}${h.up ? `<p class="goldt">레벨이 ${h.up} 올랐어요!</p>` : ""}<div class="loot">${kept.map((i, n) => tile(i, `disabled style="--c:${B.rarities[i.r].color};animation-delay:${n * 0.07}s"`)).join("")}</div><div class="btns"><button class="btn gold" data-do="close">좋아요!</button></div>`, {}, { sound: "legend" });
+    modal(`<h2>다녀오셨어요?</h2><p>${clock(h.sec)} 동안 모험가가 몬스터 ${num(h.kills)}마리를 잡았어요.<br><span class="muted">자리를 비운 보상은 최대 8시간까지 쌓여요.</span></p>${gainRow(h)}${GROW.mats(h.mats)}${h.up ? `<p class="goldt">레벨이 ${h.up} 올랐어요!</p>` : ""}<div class="loot">${kept.map((i, n) => tile(i, `disabled style="--c:${B.rarities[i.r].color};animation-delay:${n * 0.07}s"`)).join("")}</div><div class="btns"><button class="btn gold" data-do="close">좋아요!</button></div>`, {}, { sound: "legend" });
   }
   function seasonGift(s) {
     const t = B.season.tiers.find((q) => q.max === 0 || s.rank <= q.max);
@@ -187,8 +195,8 @@
     const key = JSON.stringify([tiers(me.equip), me.decor, me.job]);
     if (key !== lastFace) { lastFace = key; $("#h-face i").innerHTML = heroArt(me); }
     $("#h-face i").className = me.frame ? "fr-" + me.frame : "";
-    const claim = B.missions.some((m) => { const q = me.missions[m.id]; return q && q[1] && !q[2]; });
-    const dots = { hunt: claim, dungeon: me.raid.gift > 0, bag: bag.some((i) => i.diff > 0), rank: false, hero: kit().some((_, i) => canSkill(i)) };
+    const claim = [...quest(), ...quest(1)].some(canTake);
+    const dots = { hunt: claim, dungeon: me.raid.gift > 0 || !!me.raidRank, bag: bag.some((i) => i.diff > 0), rank: false, hero: kit().some((_, i) => canSkill(i)) || GROW.dots() };
     document.querySelectorAll("#tabs [data-tab]").forEach((b) => { b.classList.toggle("on", b.dataset.tab === tab); b.toggleAttribute("aria-current", b.dataset.tab === tab); b.classList.toggle("dot", dots[b.dataset.tab] && b.dataset.tab !== tab); });
     const inHunt = tab === "hunt", f = !!battle;
     $("#deck").hidden = !inHunt || f;
@@ -232,12 +240,13 @@
     const h = me.hunt, cyc = h.ms.reduce((a, b) => a + b, 0) / 1000 / (h.eff / 100);
     const per = (k) => (h.mobs.reduce((a, id) => a + B.mobs[id][k], 0) / cyc) * 3600;
     const next = B.floors[me.floors] && nextFloor();
-    const done = B.missions.filter((m) => (me.missions[m.id] || [])[1]).length;
+    const done = quest().filter((m) => (me.missions[m.id] || [])[1]).length;
     const said = autoHunt ? [["시간당 경험치", short(per("xp"))], ["시간당 골드", short(per("gold"))]] : [["잡은 몬스터", num(today.kills) + "마리"], ["얻은 경험치", short(today.xp)]];
     const town = place === "town", [ch, step] = goal();
-    $("#deck").innerHTML = `<div class="track"><button type="button" class="goal main" data-go="story"><i>${ic("power")}</i><span>${ch}<small>${step}</small></span></button><button type="button" class="goal ${claim ? "dot" : ""}" data-go="quest"><i>${ic("quest")}</i><span>오늘의 퀘스트 ${done}/${B.missions.length}<small>${claim ? "보상을 받으세요!" : `${clock(me.resetIn - since())} 뒤 새로 바뀜`}</small></span></button>
-      <button type="button" class="goal ${me.raid.gift ? "dot" : ""}" data-go="raid"><i>${ic("rank")}</i><span>함께 보스 잡기<small>${me.raid.gift ? "보상을 받으세요!" : `오늘 ${me.raid.left}번 남음`}</small></span></button>
+    $("#deck").innerHTML = `<div class="track"><button type="button" class="goal main" data-go="story"><i>${ic("power")}</i><span>${ch}<small>${step}</small></span></button><button type="button" class="goal ${claim ? "dot" : ""}" data-go="quest"><i>${ic("quest")}</i><span>오늘의 퀘스트 ${done}/${quest().length}<small>${claim ? "보상을 받으세요!" : `${clock(me.resetIn - since())} 뒤 새로 바뀜`}</small></span></button>
+      <button type="button" class="goal ${me.raid.gift || me.raidRank ? "dot" : ""}" data-go="raid"><i>${ic("rank")}</i><span>함께 보스 잡기<small>${me.raid.gift || me.raidRank ? "보상을 받으세요!" : `오늘 ${me.raid.left}번 남음`}</small></span></button>
       ${kit().some((_, i) => canSkill(i)) ? `<button type="button" class="goal dot" data-go="skill"><i>${ic(kit()[0].id)}</i><span>스킬 강화<small>지금 키울 수 있어요!</small></span></button>` : ""}
+      ${me.code ? "" : `<button type="button" class="goal dot" data-go="code"><i>${ic("lock")}</i><span>복구 코드 만들기<small>기기를 바꿔도 이어할 수 있어요</small></span></button>`}
       ${next && !town ? `<button type="button" class="goal" data-go="next"><i>${ic("dungeon")}</i><span>${B.dungeons[next.d].name} ${next.f}층<small>권장 ${num(next.power)} · 나 <b class="${me.power >= next.power ? "up" : "down"}">${num(me.power)}</b></small></span></button>` : ""}${town ? "" : `<div class="goal stat"><span>${said.map(([a, b]) => `${a} <b>${b}</b>`).join(" · ")}<small>확정 전 보상 <b id="pend">-</b></small>${h.eff < 100 ? `<small class="down">몬스터가 버거워 사냥 속도가 ${h.eff}%예요.<br>장비를 키우거나 쉬운 지역으로 가 보세요.</small>` : ""}</span></div>`}<button type="button" class="fold" data-fold="side">할 일</button></div>
       <div class="acts">${!town ? `<button type="button" class="fold" data-fold="acts">스킬</button><div class="pots field-sk"><span class="mana" role="img" aria-label="마나"><i id="fs-mp"></i></span>${[0, 1].map((i) => `<button type="button" class="sk pt" data-p="${i}" aria-label="${i ? "마나" : "체력"} 물약 마시기"><span class="d">${ic("potion" + i)}<u></u></span><b>${me.pot[i]}</b></button>`).join("")}${skillRow(me.skills, "k")}</div>` : ""}${town ? `<button type="button" class="act" data-out><i>${ic("hunt")}</i>사냥 나가기</button><button type="button" class="act auto" data-hi><i><b>인사</b></i>인사하기</button><button type="button" class="act" data-hit><i>${ic("quest")}</i>말 걸기 <span class="kbd">Space</span></button>` : `<button type="button" class="act auto" data-home><i><b>마을</b></i>돌아가기</button><button type="button" class="act auto ${autoHunt ? "on" : ""}" data-auto aria-pressed="${autoHunt}"><i><b>AUTO</b></i>자동 사냥 <span class="kbd">Q</span></button><button type="button" class="act" data-hit><i>${itemArt(0, 0)}</i>공격 <span class="kbd">Space</span></button>`}</div>`;
     paintPend(); paintField();
@@ -270,7 +279,7 @@
       if (!me.skills[i]) return;
       u.style.setProperty("--p", (k.cd[i] / s.cd) * 100 + "%");
       u.textContent = k.cd[i] > 0 ? Math.ceil(k.cd[i] / 10) : "";
-      b.classList.toggle("off", !k.cd[i] && k.mp < s.mp * 10);
+      b.classList.toggle("off", !k.cd[i] && k.mp < STAGE.scene.cost(i));
     });
     el.querySelectorAll("[data-p]").forEach((b, i) => {
       const left = Math.max(0, potAt[i] - Date.now()) / 100, u = b.querySelector("u");
@@ -358,7 +367,7 @@
     const about = () => {
       if (on < 0) return `<h3>새벽마을</h3><p>물약과 장비를 사고, 이야기를 듣고, 전직할 수 있는 안전한 곳이에요.</p>`;
       const z = B.zones[on], ms = B.mobs.filter((m) => m.zone === on).sort((a, b) => a.lv - b.lv);
-      return `<h3>${z.name}</h3><p>${ms.map((m) => `${m.name} <span class="muted">Lv.${m.lv}</span>`).join(" · ")}</p><p>던전의 왕 <b class="goldt" style="font-weight:400">${B.bosses[on].name}</b></p>`;
+      return `<h3>${z.name}</h3><p>${ms.map((m) => `${m.name} <span class="muted">Lv.${m.lv}</span>`).join(" · ")}</p><p>던전의 왕 <b class="goldt" style="font-weight:400">${B.bosses[on].name}</b></p>${GROW.on() && me.bless === on ? `<p class="up">오늘의 축복! 재료 ${B.grow.bless.mats}배 · 경험치와 골드 +${B.grow.bless.pct}%</p>` : ""}`;
     };
     const tabs = () => `<div class="wrap map-tabs">${[["area", "내 위치"], ["world", "세계 지도"]].map(([k, n], i) => `<button type="button" class="btn sm ${area === !i ? "gold" : "dim"}" data-do="${k}" aria-pressed="${area === !i}">${n}</button>`).join("")}</div>`;
     const html = () => { if (area) return `${tabs()}<h2>${here < 0 ? "새벽마을" : B.zones[here].name}</h2><canvas id="area" width="560" height="${STAGE.scene.overview().height}" role="img" aria-label="지역 지도: 누른 곳으로 걸어가요"></canvas><p class="key"><i style="--c:#2f7bff"></i>나 ${here < 0 ? '<i style="--c:#3fb765"></i>마을 사람 <i style="--c:#a45cf0"></i>이웃' : '<i style="--c:#c4ccd6"></i>쉬운 <i style="--c:#fff"></i>알맞은 <i style="--c:#ff7d66"></i>위험한 몬스터'} <i style="--c:#f5a623"></i>다른 지역으로 가는 길</p><p class="muted">지도를 누르면 그곳으로 걸어가요.</p>`; const why = on >= 0 && zoneWhy(B.zones[on]); return `${tabs()}<div class="wmap"><div class="wm">${pin(-1, "새벽마을", HOME, "")}${B.zones.map((z, i) => pin(i, z.name, SPOT[i], zoneWhy(z))).join("")}</div><div class="wm-info">${about()}<div class="btns">${on >= 0 && !why ? '<button class="btn" data-do="dg">던전 보기</button>' : ""}<button class="btn gold" data-do="go" ${why || on === here ? "disabled" : ""}>${why || (on === here ? "지금 여기예요" : "이곳으로 가기")}</button></div></div></div>`; };
@@ -391,6 +400,7 @@
       sound("tap");
       if (g.dataset.go === "quest") return quests();
       if (g.dataset.go === "raid") return raidBox();
+      if (g.dataset.go === "code") return GROW.click({ mycode: "" });
       if (g.dataset.go === "skill") { go("hero"); const c = $("#panel [data-skill]"); return c && c.closest(".card").scrollIntoView(); }
       if (g.dataset.go === "story") return told() <= chapter() ? (place === "town" ? STAGE.scene.meet(STAGE.scene.folk.find((a) => a.n === "elder")) : travel("town")) : say("elder", [goal(true)]);
       const n = nextFloor();
@@ -500,18 +510,18 @@
     next();
   }
   function quests() {
-    const body = () => `<h2>오늘의 퀘스트</h2><p class="muted">매일 오전 9시에 바뀌어요 · ${clock(me.resetIn - since())} 남음</p><div style="text-align:left">${B.missions.map((m) => {
+    let week = false;
+    const body = () => `<h2>${week ? "주간" : "오늘의"} 퀘스트</h2>${GROW.on() ? `<div class="seg">${["오늘", "이번 주"].map((n, i) => `<button type="button" class="chip ${week === !!i ? "on" : ""} ${quest(i).some(canTake) ? "dot" : ""}" data-do="when" data-w="${i}" aria-pressed="${week === !!i}">${n}</button>`).join("")}</div>` : ""}<p class="muted">${week ? "매주 월요일 오전 9시에 바뀌어요" : `매일 오전 9시에 바뀌어요 · ${clock(me.resetIn - since())} 남음`}</p><div style="text-align:left">${quest(week).map((m) => {
       const [p, ok, got] = me.missions[m.id] || [0, false, false];
-      return `<div class="li"><div>${m.name}<small>${m.box ? "장비 상자 · " : ""}경험치와 골드 · ${Math.min(p, m.n)}/${m.n}</small></div><button type="button" class="btn sm ${ok && !got ? "gold" : "dim"}" data-do="take" data-id="${m.id}" ${ok && !got ? "" : "disabled"}>${got ? "받음" : ok ? "받기" : "진행 중"}</button></div>`;
+      return `<div class="li"><div>${m.name}<small>${m.box ? `장비 상자${m.box > 1 ? ` ${m.box}개` : ""} · ` : ""}경험치와 골드 · ${num(Math.min(p, m.n))}/${num(m.n)}</small>${GROW.mats(m.mats)}</div><button type="button" class="btn sm ${ok && !got ? "gold" : "dim"}" data-do="take" data-id="${m.id}" ${ok && !got ? "" : "disabled"}>${got ? "받음" : ok ? "받기" : "진행 중"}</button></div>`;
     }).join("")}</div>`;
-    modal(body(), { take: async (b) => {
+    modal(body(), { when: (b) => { week = b.dataset.w === "1"; repaint(body()); }, take: async (b) => {
       const d = await act("mission", { id: b.dataset.id });
       if (!d) return;
       sound("coin");
       toast(`경험치 +${num(d.xp)} · 골드 +${num(d.gold)}`);
       (d.items || []).forEach(gotItem);
-      popups[0].html = body();
-      nextPopup();
+      repaint(body());
     } });
   }
 
@@ -537,11 +547,12 @@
       <p>${r.people ? `오늘 <b>${num(r.people)}명</b>이 함께 싸우고 있어요${r.lv > 1 ? ` · <b class="goldt">${r.lv - 1}번</b> 이겼어요!` : ""}` : "아직 아무도 싸우지 않았어요. 첫 번째로 도전해 보세요!"}</p>
       ${r.top.length ? `<div class="raid-top">${r.top.map((q, i) => `<button type="button" class="${q.id === me.id ? "me" : ""}" data-do="peek" data-id="${esc(q.id)}"><span>${i + 1}</span>${esc(q.name)} <small>Lv.${q.level}</small><em>${num(q.pts)}</em></button>`).join("")}</div>` : ""}
       <p class="muted">내가 깎은 체력 ${num(r.pts)} · 레벨이 낮아도 똑같이 도움이 돼요.<br>보스를 이길 때마다 함께 싸운 모두가 보상을 받아요 (하루 ${B.raid.giftMax}번까지). 매일 오전 9시에 새 보스가 와요.</p></div>
-      <div class="btns">${r.gift ? `<button class="btn gold" data-do="gift">보상 ${r.gift}개 받기</button>` : ""}<button class="btn ${r.gift ? "" : "gold"}" data-do="fight" ${r.left ? "" : "disabled"}>${r.left ? `도전하기 (${r.left}번 남음)` : "오늘 도전 끝"}</button></div>`;
+      ${me.raidRank ? `<button type="button" class="btn gold wide" style="margin-top:8px" data-do="rank"><span>어제 ${num(me.raidRank.rank)}위 보상 받기 ${GROW.mats(me.raidRank.mats)}</span></button>` : ""}<div class="btns">${r.gift ? `<button class="btn gold" data-do="gift">보상 ${r.gift}개 받기</button>` : ""}<button class="btn ${r.gift ? "" : "gold"}" data-do="fight" ${r.left ? "" : "disabled"}>${r.left ? `도전하기 (${r.left}번 남음)` : "오늘 도전 끝"}</button></div>`;
     const mine = {};
     modal(html(), {
       peek: (b) => { const id = b.dataset.id; closeModal(); peek(id); },
       fight: async () => { const d = await act("raid_enter"); if (!d) return; closeModal(); begin(d.run, d.field, "오늘의 함께 보스"); },
+      rank: async () => { if (await act("raid_rank")) { sound("win"); repaint(html()); } },
       gift: async () => {
         const d = await act("raid_claim");
         if (!d) return;
@@ -558,9 +569,10 @@
     }, 8000);
   }
   function drawDungeon(p) {
+    if (view.d === "tower") { p.style.removeProperty("--bg"); p.innerHTML = GROW.tower(); return; }
     if (view.d == null) {
       p.style.removeProperty("--bg");
-      p.innerHTML = `<h2>던전</h2><button type="button" class="dg raid-card ${me.raid.gift ? "dot" : ""}" data-raid style='--bg:${sceneBg(me.raid.boss)}'><span class="b">${mobArt(raidBoss(me.raid.boss).art)}</span><span class="t"><b>오늘의 함께 보스</b><small>${me.raid.gift ? `받을 보상 ${me.raid.gift}개가 있어요!` : `모두가 힘을 모아요 · 오늘 ${me.raid.left}번 남음`}</small></span></button>${B.dungeons.map((d, i) => { const r = me.dungeons[i], why = lockWhy(d); return `<button type="button" class="dg ${why ? "lock" : ""}" data-d="${i}" style='--bg:${sceneBg(i)}'><span class="b">${mobArt(B.bosses[i].art)}</span><span class="t"><b>${d.name}</b><small>${why || `${r.best}/10층 · 오늘 ${r.left}번 남음`}</small></span><span class="pr"><i style="width:${r.best * 10}%"></i></span></button>`; }).join("")}`;
+      p.innerHTML = `<h2>던전</h2><button type="button" class="dg raid-card ${me.raid.gift || me.raidRank ? "dot" : ""}" data-raid style='--bg:${sceneBg(me.raid.boss)}'><span class="b">${mobArt(raidBoss(me.raid.boss).art)}</span><span class="t"><b>오늘의 함께 보스</b><small>${me.raid.gift ? `받을 보상 ${me.raid.gift}개가 있어요!` : `모두가 힘을 모아요 · 오늘 ${me.raid.left}번 남음`}</small></span></button>${GROW.towerCard()}${B.dungeons.map((d, i) => { const r = me.dungeons[i], why = lockWhy(d); return `<button type="button" class="dg ${why ? "lock" : ""}" data-d="${i}" style='--bg:${sceneBg(i)}'><span class="b">${mobArt(B.bosses[i].art)}</span><span class="t"><b>${d.name}</b><small>${why || `${r.best}/10층 · 오늘 ${r.left}번 남음`}</small></span><span class="pr"><i style="width:${r.best * 10}%"></i></span></button>`; }).join("")}`;
       return;
     }
     const d = B.dungeons[view.d], r = me.dungeons[view.d], f = B.floors[view.d * 10 + view.f - 1], why = lockWhy(d);
@@ -572,19 +584,22 @@
       <div class="foes">${ids.map((id) => { const m = id >= B.bossId ? B.bosses[id - B.bossId] : B.mobs[id]; return `<figure><div>${mobArt(m.art)}</div>${m.name}</figure>`; }).join("")}</div>
       <dl class="kv"><dt>권장 전투력</dt><dd>${num(f.power)} <span class="${me.power >= f.power ? "up" : "down"}">(내 전투력 ${num(me.power)})</span></dd><dt>${first ? "첫 클리어 보상" : "다시 깨기 보상"}</dt><dd>경험치 ${short((f.xp * pct) / 100)} · 골드 ${short((f.gold * pct) / 100)}</dd><dt>장비</dt><dd>${first ? (view.f === 10 ? `${B.rarities[B.drop.firstBossMin[view.d]].name} 등급 이상 확정` : "1개 확정") : `${B.dungeon.repeatDropPct}% 확률`}</dd><dt>최고 기록</dt><dd>${r.best ? `${r.best}층${r.ticks ? ` · ${(r.ticks / 10).toFixed(1)}초` : ""}` : "아직 없음"}</dd><dt>오늘 남은 입장</dt><dd>${r.left}/${B.dungeon.entriesPerDay}번 · 새 층을 깨면 1번 돌려받아요</dd></dl>
       <button type="button" class="btn gold wide" data-enter ${why || !open || !r.left ? "disabled" : ""}>${why || (!open ? "앞 층을 먼저 깨 주세요" : r.left ? "입장하기" : "오늘 입장 끝")}</button></div>
-      <button type="button" class="btn dim wide" data-back>다른 던전 보기</button>`;
+      ${GROW.on() ? `<button type="button" class="btn dim wide" style="margin-bottom:8px" data-odds="${view.d}">나올 확률 보기</button>` : ""}<button type="button" class="btn dim wide" data-back>다른 던전 보기</button>`;
   }
 
   // 가방
+  const junkList = () => bag.filter((i) => i.r <= 1 && i.diff <= 0 && !i.lock && i.set == null);
   const shown = () => bag.filter((i) => view.r < 0 || i.r === view.r).sort((a, b) => (view.sort === "power" ? b.diff - a.diff : view.sort === "rarity" ? b.r - a.r || b.lv - a.lv : b.id - a.id));
   const slotTile = (s) => (me.equip[s] ? tile(me.equip[s], `data-it="${me.equip[s].id}"`) : `<div class="it empty" aria-label="${B.slots[s].name} 비어 있음">${itemArt(s, 0)}</div>`);
   function drawBag(p) {
     p.style.removeProperty("--bg");
-    const better = bag.some((i) => i.diff > 0), junk = bag.filter((i) => i.r <= 1 && i.diff <= 0);
-    p.innerHTML = `<div class="card doll"><div class="col">${[0, 3, 5].map(slotTile).join("")}</div><div class="pose live">${heroArt(me)}</div><div class="col">${[1, 2, 4].map(slotTile).join("")}</div></div>
+    const page = GROW.page("bag");
+    if (page) { p.innerHTML = page; return; }
+    const better = bag.some((i) => i.diff > 0), junk = junkList();
+    p.innerHTML = `${GROW.subs("bag")}<div class="card doll"><div class="col">${[0, 3, 5].map(slotTile).join("")}</div><div class="pose live">${heroArt(me)}</div><div class="col">${[1, 2, 4].map(slotTile).join("")}</div></div>
       <div class="row" style="margin-bottom:9px"><button type="button" class="btn sm grow ${better ? "gold" : "dim"}" data-best ${better ? "" : "disabled"}>가장 좋은 장비 착용</button><button type="button" class="btn sm grow" data-junk ${junk.length ? "" : "disabled"}>한꺼번에 팔기</button></div>
       <div class="scroll-x" style="margin-bottom:7px">${[["power", "전투력순"], ["rarity", "등급순"], ["new", "최근순"]].map(([k, n]) => `<button type="button" class="chip ${view.sort === k ? "on" : ""}" data-sort="${k}">${n}</button>`).join("")}</div>
-      <div class="scroll-x" style="margin-bottom:9px"><button type="button" class="chip ${view.r < 0 ? "on" : ""}" data-r="-1">모두</button>${B.rarities.map((r, i) => `<button type="button" class="chip ${view.r === i ? "on" : ""}" data-r="${i}" style="${view.r === i ? "" : `border-color:${r.color}`}">${r.name}</button>`).join("")}</div>
+      <div class="scroll-x" style="margin-bottom:9px"><button type="button" class="chip ${view.r < 0 ? "on" : ""}" data-r="-1">모두</button>${B.rarities.slice(0, GROW.on() ? 6 : 5).map((r, i) => `<button type="button" class="chip ${view.r === i ? "on" : ""}" data-r="${i}" style="${view.r === i ? "" : `border-color:${r.color}`}">${r.name}</button>`).join("")}</div>
       <p class="muted" style="margin-bottom:7px">가방 ${bag.length}/${B.item.bagMax} · <span class="up">▲</span> 는 지금보다 강한 장비</p>
       ${shown().length ? `<div class="grid">${shown().map((i) => tile(i, `data-it="${i.id}"`)).join("")}</div>` : '<p class="none">여기에 맞는 장비가 없어요. 사냥과 던전에서 모아 보세요!</p>'}`;
   }
@@ -594,12 +609,13 @@
       const [i, on] = find(), r = B.rarities[i.r], cur = me.equip[i.slot], max = i.plus >= B.item.plusMax;
       return `<div class="wow" style="--c:${r.color};width:96px;margin:22px auto 16px">${tile({ ...i, diff: 0 }, "disabled")}</div><h2 style="color:${r.color};margin:0">${itemName(i)}${i.plus ? " +" + i.plus : ""}</h2><p class="muted">${r.name} · ${B.slots[i.slot].name} · Lv.${i.lv}${on ? " · 착용 중" : ""}</p>${fx}
         <div class="stats6" style="margin:12px 0;grid-template-columns:1fr">${Object.keys(STAT).filter((k) => i[k] || (!on && cur && cur[k])).map((k) => { const g = on ? 0 : i[k] - ((cur && cur[k]) || 0); return `<div><span>${STAT[k]}</span><b style="font-weight:400">${statText(k, i[k])}${g ? ` <span class="${g > 0 ? "up" : "down"}">${g > 0 ? "▲" : "▼"}${statText(k, Math.abs(g))}</span>` : ""}</b></div>`; }).join("")}</div>
-        ${on ? "" : `<p class="${i.diff >= 0 ? "up" : "down"}">착용하면 전투력 ${i.diff >= 0 ? "+" : ""}${num(i.diff)}</p>`}
-        <div class="btns"><button class="btn gold" data-do="up" ${max || me.gold < i.cost ? "disabled" : ""}>${max ? "강화 끝" : `강화 ${i.rate}%<br>${num(i.cost)}골드`}</button><button class="btn" data-do="${on ? "off" : "on"}">${on ? "벗기" : "착용"}</button>${on ? "" : `<button class="btn red" data-do="sell">팔기<br>${num(i.price)}골드</button>`}</div><p class="muted" style="margin-top:9px;font-size:12.5px">강화에 실패해도 부서지지 않고, 다음 성공 확률이 올라가요.</p>`;
+        ${on ? "" : `<p class="${i.diff >= 0 ? "up" : "down"}">착용하면 전투력 ${i.diff >= 0 ? "+" : ""}${num(i.diff)}</p>`}${GROW.itemMore(i, on)}
+        <div class="btns">${GROW.transBtn(i) || `<button class="btn gold" data-do="up" ${max || me.gold < i.cost ? "disabled" : ""}>${max ? "강화 끝" : `강화 ${GROW.rate(i)}%<br>${num(i.cost)}골드`}</button>`}<button class="btn" data-do="${on ? "off" : "on"}">${on ? "벗기" : "착용"}</button>${on || i.lock ? "" : `<button class="btn red" data-do="sell">팔기<br>${num(i.price)}골드</button>`}</div><p class="muted" style="margin-top:9px;font-size:12.5px">강화에 실패해도 부서지지 않고, 다음 성공 확률이 올라가요.</p>`;
     };
-    const again = (fx) => { popups[0].html = body(fx); nextPopup(); };
+    const again = (fx) => repaint(body(fx));
     modal(body(), {
-      up: async () => { const d = await act("enhance", { id }); if (!d) return; sound(d.ok ? "ok" : "fail"); again(d.ok ? '<p class="up" style="font-size:18px">강화 성공!</p>' : '<p class="down" style="font-size:18px">실패… 다음엔 확률이 올라가요</p>'); },
+      ...GROW.itemDo(find, again, closeModal),
+      up: async () => { const d = await act("enhance", GROW.useDust(find()[0]) ? { id, dust: true } : { id }); if (!d) return; sound(d.ok ? "ok" : "fail"); again(d.ok ? '<p class="up" style="font-size:18px">강화 성공!</p>' : '<p class="down" style="font-size:18px">실패… 다음엔 확률이 올라가요</p>'); },
       on: async () => { if (await act("equip", { id })) { sound("ok"); closeModal(); } },
       off: async () => { const s = find()[0].slot; if (await act("unequip", { slot: s })) closeModal(); },
       sell: async () => {
@@ -611,7 +627,7 @@
     });
   }
   function junkBox() {
-    const list = bag.filter((i) => i.r <= 1 && i.diff <= 0);
+    const list = junkList();
     modal(`<h2>한꺼번에 팔기</h2><p>지금 장비보다 약한 일반 · 고급 장비 ${list.length}개를 팔아요.</p><div class="loot">${list.slice(0, 12).map((i) => tile(i, "disabled")).join("")}${list.length > 12 ? `<p class="muted" style="align-self:center">외 ${list.length - 12}개</p>` : ""}</div><div class="btns"><button class="btn dim" data-do="close">그만두기</button><button class="btn gold" data-do="yes">${num(list.reduce((a, i) => a + i.price, 0))}골드 받기</button></div>`,
       { yes: async () => { const d = await act("sell", { ids: list.map((i) => i.id) }); if (d) { sound("coin"); toast(`${d.n}개를 팔아 골드 +${num(d.gold)}`); closeModal(); } } });
   }
@@ -619,10 +635,12 @@
   // 랭킹
   let ranks = null;
   const KINDS = { power: "전투력", level: "레벨", dungeon: "던전", weekly: "주간" };
-  const score = (k, v) => (k === "level" ? `Lv.${v}` : k === "dungeon" ? `${v}층` : short(v));
+  const score = (k, v) => (k === "level" ? `Lv.${v}` : k === "dungeon" || k === "tower" ? `${v}층` : k === "codex" ? `${v}칸` : short(v));
+  const rankKind = () => (view.kind === "job" ? "job" + view.j : view.kind);
+  const KIND_NOTE = { tower: "이번 주에 오른 가장 높은 층으로 겨뤄요. 월요일마다 새로 시작하고, 내 최고 층은 그대로 남아요.", boss: "이번 주 함께 보스에서 깎은 체력을 모두 더해요.", codex: "장비 도감을 많이 채운 순서예요.", job: "같은 직업끼리 전투력을 겨뤄요." };
   async function loadRank(off) {
-    const kind = view.kind, r = await NET.ask("rank", { kind, off });
-    if (kind !== view.kind || tab !== "rank") return;
+    const kind = rankKind(), r = await NET.ask("rank", { kind, off });
+    if (kind !== rankKind() || tab !== "rank") return;
     if (!r || !r.ok) { ranks = { err: ERR[(r && r.error) || "net"], rows: [] }; return drawPanel(); }
     ranks = { ...r.data, rows: off ? ranks.rows.concat(r.data.rows) : r.data.rows, end: r.data.rows.length < 25 || off >= 75 };
     drawPanel();
@@ -630,13 +648,18 @@
   const rankRow = (n, id, name, lv, pw, sc, title, frame) => `<button type="button" class="rk ${n && n <= 3 ? "p" + n : ""} ${id === me.id ? "me" : ""} ${frame ? "fr-" + esc(frame) : ""}" data-peek="${esc(id)}"><span class="n">${n ? (n > 999 ? short(n) : n) : "-"}</span><span class="w">${title ? `<small>${esc(title)}</small>` : ""}${esc(name)} <span class="muted" style="font-size:13px">Lv.${lv}</span></span><span class="s">${sc}</span></button>`;
   function drawRank(p) {
     p.style.removeProperty("--bg");
+    const kinds = GROW.on() ? { ...KINDS, ...GROW.KINDS } : KINDS;
+    const seg = `<h2>랭킹</h2><div class="${GROW.on() ? "scroll-x kinds" : "seg"}">${Object.entries(kinds).map(([k, n]) => `<button type="button" class="chip ${view.kind === k ? "on" : ""}" data-kind="${k}">${n}</button>`).join("")}</div>`, sx = ($("#panel .kinds") || {}).scrollLeft || 0;
+    const slide = () => { const k = $("#panel .kinds"); if (k) k.scrollLeft = sx; };
+    if (view.kind === "hall") { p.innerHTML = seg + GROW.hallPage(); return slide(); }
     if (!ranks) { ranks = { rows: [], wait: true }; loadRank(0); }
     const w = me.week, q = ranks.me, left = w.ends - (nowSrv + since());
-    p.innerHTML = `<h2>랭킹</h2><div class="seg">${Object.entries(KINDS).map(([k, n]) => `<button type="button" class="chip ${view.kind === k ? "on" : ""}" data-kind="${k}">${n}</button>`).join("")}</div>
+    p.innerHTML = `${seg}${KIND_NOTE[view.kind] ? `<p class="muted" style="margin-bottom:8px">${KIND_NOTE[view.kind]}</p>` : ""}${view.kind === "job" ? `<div class="seg">${B.jobs.map((j, i) => `<button type="button" class="chip ${view.j === i ? "on" : ""}" data-j="${i}">${j.name}</button>`).join("")}</div>` : ""}
       ${view.kind === "weekly" ? `<div class="card"><h3>주간 시즌 ${w.open ? `· ${clock(left)} 남음` : `· ${clock(left)} 뒤 시작`}</h3><p>월요일 오전 9시부터 일요일 밤까지 얻은 경험치로 겨뤄요. 끝나면 순위에 따라 칭호 · 테두리 · 장식을 받아요.</p></div>` : ""}
       ${ranks.wait ? '<p class="none">순위를 불러오는 중…</p>' : ranks.err ? `<p class="none">${ranks.err}</p>` : ranks.rows.length ? ranks.rows.map((r, i) => rankRow(i + 1, r[0], r[1], r[2], r[3], score(view.kind, r[4]), r[5], r[6])).join("") : '<p class="none">아직 기록이 없어요. 첫 번째 주인공이 되어 보세요!</p>'}
       ${!ranks.wait && !ranks.err && !ranks.end ? '<button type="button" class="btn dim wide" data-more>더 보기</button>' : ""}
       ${q ? `<div class="mine">${q.next && q.rank > 1 ? `<p class="muted" style="font-size:13px;margin-bottom:5px">바로 위 순위까지 ${view.kind === "level" ? "조금만 더!" : score(view.kind, Math.max(1, q.next - q.score))}</p>` : ""}${rankRow(q.rank, me.id, me.name, me.level, me.power, score(view.kind, q.score), me.title, me.frame)}</div>` : ""}`;
+    slide();
   }
   async function peek(id) {
     const r = await NET.ask("peek", { id });
@@ -651,7 +674,7 @@
   function power(s, i, n) {
     const v = s.mul + s.mulUp * (n - 1), p = Math.round(v / 10) + "%";
     if (i === 3) return `치명타 확률 +${p}`;
-    if (i === 2) return s.way === "dodge" ? `공격을 ${p} 확률로 피함` : s.way === "barrier" ? `최대 체력의 ${p}만큼 대신 맞음` : `받는 피해 ${p} 줄임`;
+    if (i === 2) return s.way === "dodge" ? `공격을 ${p} 확률로 피함` : s.way === "barrier" ? `최대 체력의 ${p}만큼 대신 맞음` : `받는 피해 ${p} 줄임${s.way === "counter" ? ` · 때린 적에게 ${B.fight.counter / 10}% 되돌려 줌` : ""}`;
     return `${s.all ? "모든 적" : "적 하나"}에게 피해 ${p}${s.hits > 1 ? ` × ${s.hits}번` : ""}`;
   }
   /** 스킬 설명 창: 직업을 바꿔 가며 모두 볼 수 있다 */
@@ -670,16 +693,18 @@
   const DECO = { crown: "챔피언 왕관", wings: "빛의 날개", halo: "천사 고리" }, FRAME = { gold: "금빛 테두리", silver: "은빛 테두리", bronze: "동빛 테두리", leaf: "잎새 테두리", ribbon: "리본 테두리" };
   function drawHero(p) {
     p.style.removeProperty("--bg");
+    const page = GROW.page("hero");
+    if (page) { p.innerHTML = page; return; }
     if (!cos) { cos = []; act("cosmetics", {}, true).then((d) => { cos = d ? d.cosmetics : null; if (d && tab === "hero" && !battle) drawPanel(); }); }
-    const stat = { kills: me.kills, level: me.level, floors: me.floors };
+    const stat = { kills: me.kills, level: me.level, floors: me.floors, codex: me.codex, pets: me.pets && me.pets.length, tower: me.tower && me.tower.best };
     const has = (k) => (cos || []).filter((c) => c[0] === k).map((c) => c[1]);
     const pick = (kind, names, now) => { const l = has(kind); return l.length ? `<div class="wrap" style="margin-bottom:9px"><button type="button" class="chip ${now ? "" : "on"}" data-wear="${kind}">없음</button>${l.map((c) => `<button type="button" class="chip ${now === c ? "on" : ""}" data-wear="${kind}" data-code="${esc(c)}">${esc(names ? names[c] || c : c)}</button>`).join("")}</div>` : '<p class="muted" style="margin-bottom:9px">아직 없어요. 업적과 주간 시즌에서 얻어요.</p>'; };
-    p.innerHTML = `<div class="card" style="text-align:center">${me.title ? `<p class="goldt">${esc(me.title)}</p>` : ""}<div class="row" style="justify-content:center;font-size:20px">${esc(me.name)} <button type="button" class="chip" data-rename>이름 바꾸기</button></div><div class="pose live" style="margin:6px 0">${heroArt(me)}</div>${statGrid(me)}</div>
+    p.innerHTML = `${GROW.subs("hero")}<div class="card" style="text-align:center">${me.title ? `<p class="goldt">${esc(me.title)}</p>` : ""}<div class="row" style="justify-content:center;font-size:20px">${esc(me.name)} <button type="button" class="chip" data-rename>이름 바꾸기</button></div><div class="pose live" style="margin:6px 0">${heroArt(me)}</div>${statGrid(me)}</div>
       <div class="card"><h3>${B.jobs[job()].name} 스킬</h3><p class="muted" style="margin-bottom:6px">골드로 ${B.skill.maxLevel}레벨까지 키울 수 있어요. 내 레벨이 ${B.skill.levelStep} 오를 때마다 다음 단계가 열리고, 전직해도 이어져요.</p><button type="button" class="btn dim sm" style="margin:0 0 8px" data-book>스킬 설명 보기</button>${kit().map((s, i) => { const n = me.skills[i], need = n * B.skill.levelStep, max = n >= B.skill.maxLevel; 
         return `<div class="li ${n ? "" : "no"}"><i>${ic(s.id)}</i><div>${s.name} ${n ? `Lv.${n}` : ""}<small>${s.desc}</small><small>${power(s, i, n || 1)} · 다시 쓰기 ${s.cd / 10}초 · 마나 ${s.mp}</small></div>${n ? `<button type="button" class="btn sm ${canSkill(i) ? "gold" : "dim"}" data-skill="${i}" ${canSkill(i) ? "" : "disabled"}>${max ? "최고" : me.level < need ? `Lv.${need} 필요` : `${short(B.skillCost[n])}골드`}</button>` : `<span class="muted" style="font-size:13px">Lv.${s.minLevel}에 배움</span>`}</div>`; }).join("")}</div>
       <div class="card"><h3>칭호</h3>${pick("title", null, me.title)}<h3>프로필 테두리</h3>${pick("frame", FRAME, me.frame)}<h3>캐릭터 장식</h3>${pick("decor", DECO, me.decor)}</div>
-      <div class="card"><h3>업적</h3>${B.achievements.map((a) => { const done = has("title").includes(a.title), v = stat[a.stat]; return `<div class="li ${done ? "" : "no"}"><i>${ic(done ? "rank" : "lock")}</i><div>${a.name}<small>칭호 「${a.title}」 · 골드 ${num(a.gold)}${!done && v != null ? ` · ${num(Math.min(v, a.n))}/${num(a.n)}` : ""}</small></div></div>`; }).join("")}</div>
-      <div class="card"><h3>계정</h3><p>${me.anon ? "지금은 로그인 없이 쓰는 <b class='goldt' style='font-weight:400'>게스트 계정</b>이에요. 브라우저 기록을 지우거나 기기를 바꾸면 캐릭터를 다시 찾을 수 없어요." : "연결된 계정으로 플레이 중이에요."}</p><button type="button" class="btn dim wide" style="margin-top:9px" disabled>계정 연결 · 준비 중</button></div>`;
+      <div class="card"><h3>업적</h3>${B.achievements.filter((a) => GROW.on() || !["codex", "pets", "tower"].includes(a.stat)).map((a) => { const done = has("title").includes(a.title), v = stat[a.stat]; return `<div class="li ${done ? "" : "no"}"><i>${ic(done ? "rank" : "lock")}</i><div>${a.name}<small>칭호 「${a.title}」 · 골드 ${num(a.gold)}${!done && v != null ? ` · ${num(Math.min(v, a.n))}/${num(a.n)}` : ""}</small></div></div>`; }).join("")}</div>
+      ${GROW.soon()}${GROW.account()}`;
   }
   function renameBox() {
     modal('<h2>이름 바꾸기</h2><p class="muted">한글 · 영어 · 숫자 2~10자 · 하루에 한 번</p><div style="margin-top:10px"><input type="text" id="nm" maxlength="10" autocomplete="off" aria-label="새 이름"></div><div class="btns"><button class="btn gold" data-do="yes">이 이름으로 할래요</button></div>',
@@ -692,7 +717,8 @@
     if (!b || b.disabled) return;
     const d = b.dataset;
     sound("tap");
-    if ("d" in d) { view.d = +d.d; view.f = Math.min(10, me.dungeons[view.d].best + 1); $("#panel").scrollTop = 0; drawPanel(); }
+    if (d.d === "tower") { if (GROW.towerOpen()) { view.d = "tower"; GROW.nextFloor(); $("#panel").scrollTop = 0; drawPanel(); } else toast(`무한의 탑은 레벨 ${B.grow.open.tower}부터 도전할 수 있어요.`); }
+    else if ("d" in d) { view.d = +d.d; view.f = Math.min(10, me.dungeons[view.d].best + 1); $("#panel").scrollTop = 0; drawPanel(); }
     else if ("f" in d) { view.f = +d.f; drawPanel(); }
     else if ("back" in d) { view.d = null; drawPanel(); }
     else if ("enter" in d) enter();
@@ -702,13 +728,15 @@
     else if ("junk" in d) junkBox();
     else if ("sort" in d) { view.sort = d.sort; drawPanel(); }
     else if ("r" in d) { view.r = +d.r; drawPanel(); }
-    else if ("kind" in d) { view.kind = d.kind; ranks = null; drawPanel(); }
+    else if ("kind" in d) { view.kind = d.kind; ranks = null; GROW.forgetHall(); drawPanel(); }
+    else if ("j" in d) { view.j = +d.j; ranks = null; drawPanel(); }
     else if ("more" in d) { b.disabled = true; loadRank(ranks.rows.length); }
     else if ("peek" in d) peek(d.peek);
     else if ("book" in d) skillBook();
     else if ("skill" in d) { if (await act("skill", { i: +d.skill })) sound("ok"); }
     else if ("wear" in d) await act("wear", { kind: d.wear, code: d.code || null });
     else if ("rename" in d) renameBox();
+    else await GROW.click(d);
   });
 
   /** 처음 네 개는 늘 보이고, 나중 것은 배운 뒤에만 윗줄에 나온다. key s: 던전 (번호 4 · 5 는 물약이라 건너뛴다) · k: 사냥터 */
@@ -749,7 +777,7 @@
       const u = el.querySelector("u");
       u.style.setProperty("--p", (b.cd[i] / b.sk[i].cd) * 100 + "%");
       u.textContent = !b.lv[i] ? "Lv" + b.sk[i].minLevel : b.cd[i] > 0 ? Math.ceil(b.cd[i] / 10) : "";
-      el.classList.toggle("off", !b.lv[i] || (b.cd[i] === 0 && b.mp < b.sk[i].mp * 10));
+      el.classList.toggle("off", !b.lv[i] || (b.cd[i] === 0 && b.mp < b.cost(i)));
       el.classList.toggle("now", i === 2 && heavy && b.canCast(2));
     });
   }
@@ -778,7 +806,7 @@
     const run = b.run, save = () => act("finish", quit ? { run: run.id, quit: true, log: b.log } : { run: run.id, log: b.log }, true);
     b.over = b.over || 2;
     let d = await save();
-    const leave = () => { battle = null; STAGE.stopFight(); if (popups[0] && popups[0].opt.end) closeModal(); view.f = Math.min(10, me.dungeons[run.dungeon].best + 1); render(); STAGE.refit(); stand(); };
+    const leave = () => { battle = null; STAGE.stopFight(); if (popups[0] && popups[0].opt.end) closeModal(); if (run.dungeon === 10) GROW.nextFloor(); else view.f = Math.min(10, me.dungeons[run.dungeon].best + 1); render(); STAGE.refit(); stand(); };
     const out = () => { leave(); release(); };
     if (quit) return out();
     if (!d) {
@@ -794,16 +822,17 @@
     }
     function result(q) {
       if (!run.floor) return raidResult(q);
-      const last = run.floor === 10 && run.dungeon === 4, canNext = q.win && run.floor < 10 && me.dungeons[run.dungeon].left > 0;
+      const T = run.dungeon === 10, last = run.floor === 10 && run.dungeon === 4, canNext = q.win && (T ? me.tower.left : run.floor < 10 && me.dungeons[run.dungeon].left) > 0;
       const items = (q.items || []).filter((i) => !i.sold);
-      const why = q.result === 3 ? "시간이 다 됐어요. 공격력을 키우면 이길 수 있어요." : q.result === 4 ? "전투 기록을 확인하지 못했어요. 다시 도전해 주세요." : B.floors[run.dungeon * 10 + run.floor - 1].power > me.power ? "아직 조금 부족해요. 장비를 강화하고 다시 도전해 보세요." : `아까워요! 보스가 힘을 모을 때 「${kit()[2].name}」 스킬을 써 보세요.`;
-      modal(q.win ? `<div class="banner">승리!</div><p>${B.dungeons[run.dungeon].name} ${run.floor}층 · ${(q.ticks / 10).toFixed(1)}초${q.first ? ' · <span class="goldt">첫 클리어</span>' : ""}</p>${gainRow(q)}<div class="loot">${items.map((i) => tile(i, "disabled")).join("")}</div>${last ? '<p class="goldt">성전의 마지막 용을 이겼어요. 당신은 진짜 모험가예요!</p>' : ""}<div class="btns"><button class="btn dim" data-do="out">돌아가기</button>${canNext ? '<button class="btn gold" data-do="next">다음 층</button>' : ""}</div>`
+      const why = q.result === 3 ? "시간이 다 됐어요. 공격력을 키우면 이길 수 있어요." : q.result === 4 ? "전투 기록을 확인하지 못했어요. 다시 도전해 주세요." : T || B.floors[run.dungeon * 10 + run.floor - 1].power > me.power ? "아직 조금 부족해요. 장비를 강화하고 다시 도전해 보세요." : `아까워요! 보스가 힘을 모을 때 「${kit()[2].name}」 스킬을 써 보세요.`;
+      modal(q.win ? `<div class="banner">승리!</div><p>${T ? "무한의 탑" : B.dungeons[run.dungeon].name} ${run.floor}층 · ${(q.ticks / 10).toFixed(1)}초${q.first ? ' · <span class="goldt">첫 클리어</span>' : ""}</p>${gainRow(q)}${GROW.mats(q.mats)}<div class="loot">${items.map((i) => tile(i, "disabled")).join("")}</div>${last ? '<p class="goldt">성전의 마지막 용을 이겼어요. 당신은 진짜 모험가예요!</p>' : ""}<div class="btns"><button class="btn dim" data-do="out">돌아가기</button>${canNext ? '<button class="btn gold" data-do="next">다음 층</button>' : ""}</div>`
         : `<div class="banner lose">다음에 다시!</div><p>${why}</p><div class="btns"><button class="btn dim" data-do="out">돌아가기</button><button class="btn gold" data-do="grow">장비 키우기</button></div>`,
-        { out, grow: () => { out(); go("bag"); }, next: async () => { leave(); view.d = run.dungeon; view.f = run.floor + 1; await enter(); } }, { must: 1, end: 1, sound: q.win ? "win" : "lose" });
+        { out, grow: () => { out(); go("bag"); }, next: async () => { leave(); if (T) return GROW.climb(run.floor + 1); view.d = run.dungeon; view.f = run.floor + 1; await enter(); } }, { must: 1, end: 1, sound: q.win ? "win" : "lose" });
       held.push(() => items.filter((i) => i.r >= 2).forEach(gotItem));
     }
   }
   STAGE.stats = () => me;
+  const ext = (k) => (me.ext || {})[k] || 0;
   // 필드 체력 (이 기기에서만 셈). 직접 사냥은 0 이 되면 쓰러지고, 자동 사냥은 체력이 떨어지면 물러나 쉰다. 싸우는 동안에는 저절로 차지 않는다
   STAGE.hp = () => hp;
   STAGE.on("ouch", (id) => {
@@ -812,13 +841,14 @@
     hurtAt = Date.now();
     let v = ((B.field.hurt / 100) * B.mobs[id].atk * B.mobs[id].atk) / (B.mobs[id].atk + me.def) / me.hp;
     if (k.guard > 0 && G.way === "barrier") { const a = Math.min(k.shield, v); v -= a; k.shield -= a; if (k.shield <= 0) k.guard = 0; }
-    else if (k.guard > 0 && !G.way) v *= 1 - (G.mul + G.mulUp * (me.skills[2] - 1)) / 1000;
+    else if (k.guard > 0 && (!G.way || G.way === "counter")) v *= 1 - (G.mul + G.mulUp * (me.skills[2] - 1)) / 1000;
+    v *= 1 - ext("dr") / 1000;
     hp = Math.max(autoHunt ? 0.12 : 0, hp - v);
     if (hp <= 0) faint();
   });
   setInterval(() => {
     if (!me || document.hidden) return;
-    hp = Math.min(1, hp + (place === "town" ? 0.04 : STAGE.scene.resting ? 0.02 : Date.now() - hurtAt > B.field.calmSec * 1000 ? B.field.rest / 500 : 0)); // 0.2초마다
+    hp = Math.min(1, hp + (place === "town" ? 0.04 : STAGE.scene.resting ? 0.02 : Date.now() - hurtAt > B.field.calmSec * 1000 ? B.field.rest / 500 : 0) + ext("regen") / 5000); // 0.2초마다
     $("#h-hp").style.width = hp * 100 + "%"; $("#h-hpt").textContent = `${num(hp * me.hp)} / ${num(me.hp)}`;
   }, 200);
   STAGE.on("heal", (v) => { hp = Math.min(1, hp + v); });
@@ -853,7 +883,7 @@
   setInterval(() => battle && !document.hidden && paintFight(), 100);
 
   addEventListener("keydown", (e) => {
-    if (e.target.tagName === "INPUT" || e.ctrlKey || e.metaKey || e.altKey) { if (e.key === "Enter" && e.target.id === "nm") $('#modal [data-do="yes"]').click(); return; }
+    if (e.target.tagName === "INPUT" || e.ctrlKey || e.metaKey || e.altKey) { if (e.key === "Enter" && ["nm", "rc"].includes(e.target.id)) $('#modal [data-do="yes"]').click(); return; }
     if (popups[0] && !popups[0].opt.must && (e.key === "Escape" || (popups[0].opt.map && e.code === "KeyM"))) return closeModal();
     if (popups.length || !me || $("#game").hidden || !$("#story").hidden) return;
     if (e.key === "Escape" && tab !== "hunt" && !battle) return shutPanel();
@@ -868,6 +898,9 @@
   });
 
   // ───────────────────────── 시작 ─────────────────────────
+  GROW = window.ADV_GROW({ B, STAGE, NET, SPR, esc, num, short, ic, act, modal, toast, sound, tile, view, popups, store, itemArt, itemName, gotItem, closeModal, repaint, begin, release,
+    get me() { return me; }, get bag() { return bag; }, redraw: (top) => { if (battle || tab === "hunt" || !me) return; if (top) $("#panel").scrollTop = 0; drawPanel(); } });
+  $("#recover-btn").addEventListener("click", () => { sound("tap"); GROW.recoverBox(); });
   document.querySelectorAll("[data-ic]").forEach((i) => (i.innerHTML = ic(i.dataset.ic)));
 
   let syncing = false, last = 0;
@@ -901,7 +934,7 @@
       $(".mute").setAttribute("data-mute-slot", "");
       if (window.TodayChrome) window.TodayChrome.mount();
       sound("ok");
-      const hello = () => modal(`<h2>어서 와요, ${esc(me.name)}!</h2><div class="pose live" style="height:180px">${heroArt(me)}</div><p>땅을 누르면 걷고, 사람을 누르면 말을 걸어요.<br><b>느낌표가 뜬 촌장 할아버지</b>를 먼저 만나 보세요!</p><p class="muted" style="margin-top:8px;font-size:13px">로그인 없는 게스트 계정이라, 브라우저 기록을 지우거나 기기를 바꾸면 캐릭터를 다시 찾을 수 없어요.</p><div class="btns"><button class="btn gold" data-do="close">마을 둘러보기</button></div>`);
+      const hello = () => modal(`<h2>어서 와요, ${esc(me.name)}!</h2><div class="pose live" style="height:180px">${heroArt(me)}</div><p>땅을 누르면 걷고, 사람을 누르면 말을 걸어요.<br><b>느낌표가 뜬 촌장 할아버지</b>를 먼저 만나 보세요!</p><p class="muted" style="margin-top:8px;font-size:13px">로그인 없는 게스트 계정이에요. 기기를 바꾸거나 브라우저 기록을 지우면 아래 <b class="goldt" style="font-weight:400">복구 코드</b>로 이어할 수 있어요. 꼭 적어 두세요!</p>${GROW.code() ? `<p class="code small">${GROW.code()}</p>` : ""}<div class="btns"><button class="btn gold" data-do="close">마을 둘러보기</button></div>`);
       if (r.data.born) { store("told", 0); opening(() => pickJob(true).then(hello)); }
       else if (me.job == null) pickJob(true).then(hello);
     } catch (err) {

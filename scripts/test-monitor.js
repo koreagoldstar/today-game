@@ -23,6 +23,8 @@ function check(id, name, ok, detail) {
 /* ---------------- 가짜 Redis · abacus ---------------- */
 const store = new Map(); // key → { v, exp }
 let abacusCalls = 0;
+let advDown = false; // 오늘의 모험가 서버가 끊긴 척
+const advKeys = [];
 const abacus = new Map();
 function alive(k) {
   const e = store.get(k);
@@ -94,6 +96,13 @@ global.fetch = async (url, opt = {}) => {
     if (u.endsWith("/pipeline")) return json(body.map((c) => ({ result: cmd(c) })));
     return json({ result: cmd(body) });
   }
+  if (u.endsWith("/rest/v1/rpc/adv_stats")) {
+    const b = JSON.parse(opt.body);
+    advKeys.push(b.key);
+    if (advDown) throw new Error("서버 끊김");
+    const day = (i) => new Date(Date.parse(stats.seoulDay()) - i * 864e5).toISOString().slice(0, 10);
+    return json({ ok: true, today: day(0), days: [2, 1, 0].map((i) => ({ day: day(i), born: 3 + i, users: 10 - i, secs: 900, back: i ? 4 : 0, n: i ? { dun: 20, enh: 10, enh_ok: 7 } : null })), levels: [[1, 8], [11, 2]], jobs: { "-1": 1, 3: 4, 4: 5 }, left: { sync: 6, enter: 2 }, gold: { avg: 1234, max: 99999 }, flags: 0, total: 57 });
+  }
   const m = u.match(/abacus\.jasoncameron\.dev\/(hit|get)\/[^/]+\/(.+)$/);
   if (m) {
     abacusCalls++;
@@ -146,7 +155,8 @@ function seed() {
   const d = new Date(`${today}T00:00:00Z`);
   for (let i = 0; i < 110; i++) {
     const day = d.toISOString().slice(0, 10);
-    if (day >= "2026-07-15") abacus.set(`day-${day}`, 20 + ((i * 37) % 60));
+    if (day >= "2026-10-29") store.set(stats.dayKey("visitors", day), { v: String(20 + ((i * 37) % 60)), exp: 0 }); // 이날부터는 우리 저장소에서 셈
+    else if (day >= "2026-07-15") abacus.set(`day-${day}`, 20 + ((i * 37) % 60));
     d.setUTCDate(d.getUTCDate() - 1);
   }
   cmd(["SET", "todaygame:visits:total", "5000"]);
@@ -207,6 +217,12 @@ function seed() {
   const yesterday = g.days[g.days.length - 2];
   check("M4", "맞으면 열쇠 발급(저장소엔 열쇠 원문 대신 지문만) · 열쇠 없거나 틀리면 401 · 있으면 30일 통계 (방문자 · 게임별 참여 · 랭킹 · 제목)", login.status === 200 && noTok.status === 401 && badTok.status === 401 && got.status === 200 && g.days.length === 30 && today.day === stats.seoulDay() && today.visitors > 0 && yesterday.plays.tetris === 10 && yesterday.ranks.tetris === 1 && g.playsTotal.tetris === 900 && g.visitTotal === 5000 && g.titles["jelly-factory"] === "말랑콩떡! 젤리 공장" && !tokenStored && sessionKeys.length >= 1, `발급 ${login.status} · 없음 ${noTok.status} · 틀림 ${badTok.status} · 받음 ${got.status} (${g.days.length}일 · 오늘 방문 ${today.visitors} · 어제 테트리스 ${yesterday.plays.tetris}) · 열쇠 원문 저장 ${tokenStored}`);
 
+  /* ---------- M4b: 오늘의 모험가 통계 ---------- */
+  advDown = true;
+  const noAdv = await invoke("monitor", { method: "GET", headers: auth, query: { days: "7" } });
+  advDown = false;
+  check("M4b", "오늘의 모험가 합계 · 비밀번호 대신 만들어 낸 열쇠만 보냄 · 그 서버가 끊겨도 나머지 통계는 나옴", g.rpg && g.rpg.total === 57 && advKeys.every((k) => /^[0-9a-f]{64}$/.test(k) && !k.includes(TEST_PIN)) && noAdv.status === 200 && noAdv.json.rpg === null && noAdv.json.days.length === 7);
+
   /* ---------- M5: 날짜별 기록 ---------- */
   await invoke("plays", { method: "POST", body: { game: "jelly-factory" } });
   await invoke("plays", { method: "POST", body: { game: "jelly-factory" } });
@@ -229,10 +245,11 @@ function seed() {
   abacusCalls = 0;
   await invoke("monitor", { method: "GET", headers: auth, query: { days: "90" } });
   const first = abacusCalls;
+  const outside = Array.from({ length: 90 }, (_, i) => new Date(Date.parse(stats.seoulDay()) - i * 864e5).toISOString().slice(0, 10)).filter((d) => d >= "2026-07-15" && d < "2026-10-29").length; // 날이 갈수록 준다
   abacusCalls = 0;
   await invoke("monitor", { method: "GET", headers: auth, query: { days: "90" } });
   const second = abacusCalls;
-  check("M6", "지난 날 방문자 수는 한 번 읽으면 저장해 두고 다음부터는 오늘 것만 바깥 카운터에서 (90일 화면도 빠르게)", first >= 55 && second <= 2, `처음 ${first}번 → 다음 ${second}번`);
+  check("M6", "지난 날 방문자 수는 한 번 읽으면 저장해 두고 다음부터는 오늘 것만 바깥 카운터에서 (90일 화면도 빠르게)", first === outside && second === 0, `처음 ${first}번 → 다음 ${second}번`);
 
   /* ---------- M7: 나가기 ---------- */
   await invoke("monitor", { method: "POST", body: { action: "logout" }, headers: auth });
@@ -340,9 +357,12 @@ async function browserChecks(chromium) {
     top: [...document.querySelectorAll("#chart-top .hrow .name")].map((n) => n.textContent),
     rows: document.querySelectorAll("#games-table tbody tr").length,
     firstRow: document.querySelector("#games-table tbody tr td").textContent,
+    rpg: document.querySelectorAll("#rpg-tiles .tile").length === 6 && document.querySelectorAll("#rpg-days tbody tr").length === 3 && /성기사 4명 · 무투가 5명/.test(document.getElementById("rpg-more").textContent),
     scrollW: document.documentElement.scrollWidth - innerWidth,
   }));
   check("B1", "모니터실: 검색 제외 표시 · 잠금 화면 · 틀린 비밀번호 안내 → 맞으면 요약 칸 · 일별 그래프 · 많이 한 게임 · 게임별 표", /noindex/.test(robots) && loginShown && /달라요/.test(wrongMsg) && dash.tiles.length === 5 && /오늘 방문자/.test(dash.tiles[0]) && dash.visitBars >= 25 && dash.playBars >= 2 && dash.top[0] === "말랑콩떡! 젤리 공장" && dash.rows >= 80 && dash.scrollW <= 1, `요약 [${dash.tiles.map((t) => t.slice(0, 18)).join(" | ")}] · 방문 막대 ${dash.visitBars} · 참여 막대 ${dash.playBars} · 1위 ${dash.top[0]} · 표 ${dash.rows}줄`);
+
+  check("B1b", "오늘의 모험가 칸: 요약 6개 · 날짜 표 · 레벨과 직업", dash.rpg);
 
   // 기간 · 정렬 · 찾기 · 표 보기 · 툴팁
   await p.click('#range button[data-days="7"]');

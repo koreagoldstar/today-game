@@ -107,6 +107,7 @@
     on: (k, f) => (on[k] = f),
     emit: (k, v) => on[k] && on[k](v),
     setHero: (e, d, j) => scene.setHero(e, d, j),
+    setPet: (a, e) => scene.setPet(a, e),
     /** 사냥터에서 스킬 쓰기 */
     cast: (i) => scene && scene.skill(i),
     hunt: (i) => { scene.fit(); return scene.hunt(i); },

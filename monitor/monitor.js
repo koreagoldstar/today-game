@@ -163,6 +163,11 @@
     renderGames(v);
     renderDayTables(v);
     try {
+      renderRpg();
+    } catch (e) {
+      $("rpg-sub").textContent = "통계를 그리지 못했어요.";
+    }
+    try {
       renderAct();
     } catch (e) {
       $("act-sub").textContent = "분석을 그리지 못했어요.";
@@ -591,6 +596,37 @@
     td.textContent = text;
     if (cls) td.className = cls;
     tr.appendChild(td);
+  }
+  const RPG_JOBS = { "-1": "고르기 전", 0: "전사", 1: "궁수", 2: "마법사", 3: "성기사", 4: "무투가" };
+  const RPG_ACT = { boot: "접속만", sync: "사냥", enter: "던전 입장", finish: "던전 끝", raid_enter: "함께 보스", tower_enter: "탑 도전", equip: "장비 착용", equip_best: "장비 착용", enhance: "강화", sell: "팔기", mission: "퀘스트 보상", cosmetics: "캐릭터 창", zone: "지역 이동", job: "직업 고르기", skill: "스킬 강화", buy: "상점", drink: "물약" };
+  function renderRpg() {
+    const R = data.rpg, box = $("rpg-tiles"), wrap = $("rpg-days");
+    box.textContent = wrap.textContent = $("rpg-more").textContent = "";
+    if (!R) {
+      $("rpg-sub").textContent = "게임 서버 통계를 아직 읽을 수 없어요.";
+      return;
+    }
+    const last = R.days[R.days.length - 1], prev = R.days[R.days.length - 2];
+    $("rpg-sub").textContent = "매일 오전 9시에 하루가 바뀌어요 · 이름 없이 합계만 봐요";
+    box.appendChild(tile("모든 모험가", num(R.total), { hero: true }));
+    box.appendChild(tile("오늘 새로 시작", num(last.born), { delta: prev ? last.born - prev.born : null }));
+    box.appendChild(tile("오늘 접속", num(last.users), { delta: prev ? last.users - prev.users : null }));
+    box.appendChild(tile("평균 플레이", `${Math.round(last.secs / 60)}분`, { note: "오늘 한 사람" }));
+    box.appendChild(tile("평균 골드", num(R.gold.avg), { note: `가장 많이 ${num(R.gold.max)}` }));
+    box.appendChild(tile("막은 이상 요청", num(R.flags), { note: "너무 빠른 요청 등" }));
+    const t = document.createElement("table"), head = t.createTHead().insertRow(), body = t.createTBody();
+    for (const h of ["날짜", "새로", "접속", "다음 날 또 옴", "평균 분", "던전", "탑", "깬 층", "강화", "강화 성공"]) {
+      const th = document.createElement("th");
+      th.textContent = h;
+      head.appendChild(th);
+    }
+    [...R.days].reverse().forEach((d, i) => {
+      const n = d.n || {}, tr = body.insertRow();
+      for (const v of [shortDay(d.day), num(d.born), num(d.users), i && d.users ? `${Math.round((d.back / d.users) * 100)}%` : "-", num(Math.round(d.secs / 60)), num(n.dun || 0), num(n.tower || 0), num(n.win || 0), num(n.enh || 0), n.enh ? `${Math.round(((n.enh_ok || 0) / n.enh) * 100)}%` : "-"]) tr.insertCell().textContent = v;
+    });
+    wrap.appendChild(t);
+    const list = (o, f) => o.map(f).join(" · ") || "아직 없음";
+    $("rpg-more").textContent = `레벨: ${list(R.levels || [], ([b, n]) => `${b}~${b + 4} ${num(n)}명`)} / 직업: ${list(Object.entries(R.jobs || {}), ([j, n]) => `${RPG_JOBS[j] || j} ${num(n)}명`)} / 마지막으로 한 일(지난 7일): ${list(Object.entries(R.left || {}).sort((a, b) => b[1] - a[1]), ([k, n]) => `${RPG_ACT[k] || k} ${num(n)}`)}`;
   }
   function renderAct() {
     const A = data.act;

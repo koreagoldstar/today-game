@@ -22,9 +22,12 @@
     ice: [170, 190, (k) => `<g stroke="#eafaff" stroke-width="4" stroke-linejoin="round"><path d="M34,186 L10,112 L30,70 L52,112 L62,186 Z M136,186 L160,104 L142,60 L118,108 L108,186 Z" fill="${k.lin("#d8f4ff", "#5aa8f0", 0, 1)}"/><path d="M52,186 L42,72 L84,6 L126,72 L118,186 Z" fill="${k.lin("#f2fcff", "#6cbcff", 0, 1)}"/></g><path d="M84,6 L126,72 L118,186 L88,186 Z" fill="#3f8fe0" opacity=".32"/><path d="M58,82 L82,34 L78,96 L66,170 Z" fill="#fff" opacity=".75"/>`],
     flake: [60, 60, () => `<g stroke="#fff" stroke-width="5" stroke-linecap="round">${[0, 60, 120].map((a) => `<g transform="rotate(${a} 30 30)"><path d="M30,4 V56 M21,11 L30,19 L39,11 M21,49 L30,41 L39,49" fill="none"/></g>`).join("")}</g>`],
     moon: [260, 260, (k) => `<circle cx="130" cy="130" r="128" fill="${k.glow("#bcd0ff", 0.75)}"/><path d="M162,34 A100,100 0 1 0 224,168 A82,82 0 1 1 162,34 Z" fill="${k.lin("#fffbe0", "#ffd76a", 0, 1)}" stroke="#fff" stroke-width="5" stroke-linejoin="round"/><circle cx="84" cy="150" r="10" fill="#f0c04a" opacity=".6"/><circle cx="112" cy="192" r="7" fill="#f0c04a" opacity=".6"/>`],
+    hammer: [240, 330, (k) => `<rect x="108" y="116" width="24" height="206" rx="10" fill="${k.lin("#fff2c0", "#c8841e", 1, 0)}" stroke="#8a560c" stroke-width="4"/><rect x="26" y="14" width="188" height="112" rx="20" fill="${k.lin("#fffbe6", "#ffc93e", 0, 1)}" stroke="#fff" stroke-width="6"/><rect x="26" y="14" width="34" height="112" rx="14" fill="#fff" opacity=".6"/><path d="M120,30 V110 M88,62 H152" stroke="#fff" stroke-width="15" stroke-linecap="round"/><path d="M120,30 V110 M88,62 H152" stroke="#f0a020" stroke-width="7" stroke-linecap="round"/><circle cx="120" cy="318" r="12" fill="#ffe28a"/>`],
+    wing: [190, 230, (k) => `<g fill="${k.lin("#ffffff", "#ffe9a8", 0, 1)}" stroke="#fff" stroke-width="3" stroke-linejoin="round"><path d="M8,206 Q4,70 120,8 Q188,-4 182,34 Q120,60 70,130 Q40,170 8,206 Z"/><path d="M8,208 Q40,120 178,62 Q184,92 120,120 Q60,150 8,208 Z"/><path d="M8,212 Q60,150 158,120 Q160,150 100,168 Q50,184 8,212 Z"/><path d="M8,216 Q60,182 126,172 Q118,200 70,208 Q36,214 8,216 Z"/></g>`],
+    fist: [120, 110, (k) => `<path d="M16,40 Q14,18 34,18 Q40,8 54,12 Q64,4 76,12 Q92,8 96,24 Q112,26 110,46 L106,78 Q100,100 74,100 L42,100 Q18,96 16,70 Z" fill="${k.lin("#ffffff", "#ffd79a", 0, 1)}" stroke="#fff" stroke-width="5" stroke-linejoin="round"/><path d="M36,22 V48 M56,16 V46 M77,16 V46 M22,58 Q58,48 84,58 Q92,72 74,76 H48" fill="none" stroke="#c07a34" stroke-width="5" stroke-linecap="round"/>`],
     meteor: [180, 320, (k) => `<path d="M90,4 Q150,150 158,238 Q160,310 90,316 Q20,310 22,238 Q30,150 90,4 Z" fill="${k.lin("rgba(255,70,30,0)", "#ff5a1c", 0, 1)}"/><path d="M90,90 Q130,190 134,244 Q132,304 90,306 Q48,304 46,244 Q50,190 90,90 Z" fill="${k.lin("rgba(255,220,90,0)", "#ffd84a", 0, 1)}"/><path d="M52,256 L64,222 L94,212 L124,228 L130,262 L108,292 L74,292 Z" fill="${k.lin("#8a5478", "#4a2440", 0, 1)}" stroke="#ffe9a0" stroke-width="5" stroke-linejoin="round"/><circle cx="82" cy="246" r="9" fill="#371a30"/><circle cx="106" cy="266" r="7" fill="#371a30"/>`],
   };
-  const at = { combo: [230, 95], quake: [480, 0], skysword: [820, 0], volley: [330, 80], breeze: [420, 0], phoenix: [900, 0], frost: [420, 0], moon: [620, 0], meteor: [720, 230] };
+  const at = { combo: [230, 95], quake: [480, 0], skysword: [820, 0], volley: [330, 80], breeze: [420, 0], phoenix: [900, 0], frost: [420, 0], moon: [620, 0], meteor: [720, 230], judge: [700, 0], angel: [480, 0], heaven: [600, 260], flurry: [230, 62], uprise: [420, 0], kiwave: [720, 110] };
 
   function play(s, k, M) {
     const H = s.hero, dir = H.flip ? -1 : 1, lite = s.api.lite, E = s.em, big = Math.min(1.25, s.big);
@@ -174,6 +177,67 @@
           } });
         });
       });
+    } else if (k.id === "judge") {
+      const T = spots[0], z = 0.62 * big, low = T.y + 8 - 250 * z; // 망치 머리 바닥이 땅에 닿는 높이
+      dim(800, 0x201808, 0.42); sigil(T.x, T.y, 130 * big, 0xffd86a, 1000);
+      const h = add("hammer", T.x, low - 300, { oy: 0.2, s: z, a: 0, r: -150 * dir, d: TOP + 5 }); h.setFlipY(true); // 머리가 아래로
+      s.tweens.add({ targets: h, alpha: 1, angle: 0, duration: 420, ease: "Back.Out" }); s.tweens.add({ targets: h, y: low, delay: 500, duration: 200, ease: "Cubic.In" });
+      later(at.judge[0], () => {
+        flash(255, 240, 180, 180); shake(380, 0.016); blast(T.x, T.y - T.h * 0.4, 1.4 * big, 0xffd86a); pillar(T.x, T.y, 2.6 * big, 1.3, 0xffcf5a, 640);
+        const g = add("crack", T.x, T.y + 6, { s: 0.9, d: FLOOR }); go(g, { alpha: 0 }, 600, "Linear", 500);
+        wave(T.x, T.y, 280, 0xffe9a0, 620); pop(E.star, 18, T.x, T.y - 30, 0xffe27a); go(h, { alpha: 0, y: low - 34 }, 340, "Quad.In", 220);
+      });
+    } else if (k.id === "angel") {
+      dim(620, 0x1a1a30, 0.34); sigil(H.sx, H.sy, 120, 0xfff0b0, 1000);
+      for (const f of [-1, 1]) { // 등 뒤에서 하얀 날개가 펼쳐져 나를 감싼다
+        const w = add("wing", H.sx + 8 * f, H.sy - 34, { ox: f < 0 ? 0.96 : 0.04, oy: 0.92, s: 0.15, a: 0, f: f < 0, d: H.im.depth - 1 });
+        go(w, { scale: 0.72 * big, alpha: 1 }, 380, "Back.Out", 0, 1); s.tweens.add({ targets: w, angle: 12 * f, delay: 400, duration: 200, yoyo: true, repeat: 1 }); go(w, { alpha: 0 }, 300, "Quad.In", 1100);
+      }
+      for (let i = 0, n = lite ? 6 : 18; i < n; i++) go(add("leaf", H.sx + rnd(-150, 150), H.sy - rnd(130, 220), { s: rnd(0.3, 0.6), r: rnd(0, 360) }), { y: H.sy + rnd(-10, 30), angle: 300, alpha: 0.1 }, rnd(800, 1300), "Sine.In", i * 24); // 깃털
+      later(at.angel[0], () => { pillar(H.sx, H.sy, 2, 1, 0xfff0b0, 820); wave(H.sx, H.sy, 280 * big, 0xfff3c0, 640); pop(E.spark, 26, H.sx, H.sy - 50, 0xfff0b0); if (live.length) for (const p of spots) { pillar(p.x, p.y, 1.1, 0.7, 0xffe27a, 480); pop(E.star, 5, p.x, p.y - p.h * 0.5, 0xffe9a0); } });
+    } else if (k.id === "heaven") {
+      const [t0, gap] = at.heaven;
+      dim(1150, 0x1a1c3c, 0.5); sigil(C.x, C.y, 200 * big, 0xffe9a0, 1300); sigil(C.x, C.y - 340, 170, 0xffffff, 1150, 0.36, TOP - 30);
+      for (let w = 0; w < 3; w++) later(t0 + w * gap, () => {
+        const last = w === 2;
+        for (const p of spots) { pillar(p.x, p.y, last ? 2.3 : 1.5, 1.7, 0xffdf7a, 520); pillar(p.x, p.y, 0.6, 1.7, 0xffffff, 380); pop(E.star, 5, p.x, p.y - p.h * 0.4, 0xffe9a0); }
+        if (!lite) for (let i = 0; i < 4; i++) pillar(C.x + rnd(-190, 190), C.y + rnd(-50, 60), rnd(0.4, 0.8), 1.6, 0xfff3c0, 420);
+        wave(C.x, C.y, last ? 310 : 200, 0xfff0b0, 560); shake(last ? 380 : 160, last ? 0.015 : 0.007);
+        if (last) { flash(255, 248, 215, 280); pillar(H.sx, H.sy, 1.4, 0.9, 0x9fffb0, 700); pop(E.spark, 20, H.sx, H.sy - 40, 0xc8ffc8); }
+      });
+    } else if (k.id === "flurry") {
+      const T = spots[0], y = T.y - T.h * 0.5;
+      sigil(H.sx, H.sy, 78, 0x7fd0ff, 800);
+      for (let i = 0; i < 10; i++) later(at.flurry[0] + i * at.flurry[1], () => {
+        const last = i === 9, a = rnd(-0.7, 0.7), z = last ? 1.5 : rnd(0.55, 0.85), fy = y + sin(a) * 70;
+        const f = add("fist", H.sx + 20 * dir, H.sy - 56 + a * 26, { s: z * 0.6, t: i % 2 ? 0xbfe8ff : 0xfff0c0, f: dir < 0, r: a * 30 * dir });
+        go(f, { x: T.x - 12 * dir, y: fy, scale: z }, last ? 110 : 70, "Quad.In", 0, 1); go(f, { alpha: 0, scale: z * 1.3 }, 130, "Quad.Out", last ? 110 : 70);
+        later(60, () => { go(add("burst", T.x + rnd(-22, 22), fy, { s: 0.15, r: rnd(0, 90), t: 0x9fe0ff }), { scale: last ? 1.4 : 0.6, alpha: 0 }, 220); if (last) { blast(T.x, y, 1.3 * big, 0x8fd8ff); shake(200, 0.01); pop(E.star, 14, T.x, y, 0xcfeeff); } });
+      });
+    } else if (k.id === "uprise") {
+      s.tweens.add({ targets: H, z: 150, duration: 420, delay: 80, ease: "Quad.Out", yoyo: true, hold: 60 });
+      sigil(C.x, C.y, 170 * big, 0x7fd8ff, 900);
+      for (let i = 0, n = lite ? 5 : 9; i < n; i++) { // 땅에서 감겨 올라가는 회오리
+        const r = add("ring", C.x, C.y, { sx: 0.5 + i * 0.13, sy: 0.2 + i * 0.045, t: i % 2 ? 0xffffff : 0x6fd0ff, b: 1, a: 0, r: i * 40 });
+        s.tweens.add({ targets: r, alpha: 0.95, y: C.y - i * 30, delay: 120 + i * 35, duration: 260, ease: "Quad.Out" }); go(r, { alpha: 0, angle: r.angle + 260 }, 420, "Quad.In", 480 + i * 35);
+      }
+      later(at.uprise[0], () => {
+        for (const m of live) if (!m.boss) s.tweens.add({ targets: m, z: 90, duration: 230, ease: "Quad.Out", yoyo: true });
+        wave(C.x, C.y, 260 * big, 0x9fe4ff, 560); shake(260, 0.01); pop(E.puff, 18, C.x, C.y, 0xe4f6ff); pop(E.leaf, 14, C.x, C.y - 60, 0xbfeaff);
+        for (const p of spots) blast(p.x, p.y - p.h * 0.6, 0.9, 0x9fe4ff);
+      });
+    } else if (k.id === "kiwave") {
+      const [t0, gap] = at.kiwave, x0 = H.sx + 40 * dir, y0 = H.sy - 54, end = C.x + 260 * dir;
+      dim(1250, 0x081a34); sigil(H.sx, H.sy, 120, 0x6fc8ff, 1000);
+      const o = add("orb", x0, y0, { s: 0.2, t: 0x7fd8ff, b: 1 }), core = add("orb", x0, y0, { s: 0.1, b: 1 });
+      go(o, { scale: 3.4 * big }, t0 - 160, "Quad.In", 0, 1); go(core, { scale: 1.7 }, t0 - 160, "Quad.In", 0, 1); // 두 손 사이로 기운이 모인다
+      for (let i = 0, n = lite ? 6 : 18; i < n; i++) { const a = rnd(0, 2 * PI), r = rnd(90, 190); go(add("orb", x0 + cos(a) * r, y0 + sin(a) * r, { s: 0.6, t: 0x8fdcff, b: 1 }), { x: x0, y: y0, scale: 0.1 }, 320, "Quad.In", i * 18); }
+      later(t0 - 110, () => {
+        const y1 = C.y - 40, r = (atan2(y1 - y0, Math.abs(end - x0)) * 180) / PI * dir, long = hypot(end - x0, y1 - y0) / 320;
+        [[2.6, 0x3f9cff], [1.5, 0x9fe4ff], [0.7, 0xffffff]].forEach(([w, t]) => { const b = add("beam", x0, y0, { oy: 1, sx: w * big, sy: 0.1, t, b: 1, r: 90 * dir + r }); go(b, { scaleY: long }, 130, "Quad.Out", 0, 1); s.tweens.add({ targets: b, scaleX: (w * big * 1.18) / FX, delay: 130, duration: 70, yoyo: true, repeat: 2 }); go(b, { scaleX: 0, alpha: 0 }, 240, "Quad.In", 90 + gap * 5); });
+        go(o, { alpha: 0 }, 300, "Quad.In", gap * 5); go(core, { alpha: 0 }, 300, "Quad.In", gap * 5);
+      });
+      for (let i = 0; i < 5; i++) later(t0 + i * gap, () => { for (const p of spots) { go(add("burst", p.x + rnd(-20, 20), p.y - p.h * 0.5 + rnd(-16, 16), { s: 0.3, t: 0x9fe4ff, r: rnd(0, 90) }), { scale: i === 4 ? 1.7 : 0.9, alpha: 0 }, 280); pop(E.star, 4, p.x, p.y - p.h * 0.5, 0xbfecff); } shake(120, i === 4 ? 0.016 : 0.007); if (i === 4) { flash(180, 225, 255, 240); wave(C.x, C.y, 300, 0x7fd0ff, 620); } });
     }
   }
   window.ADV_SPELLS = { svg, at, play };

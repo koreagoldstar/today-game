@@ -270,7 +270,7 @@ def decor(J):
 def build():
     J = skeleton()
     body(J); hair(J); weapon0(J); helmet0(J); armor0(J); gloves0(J); boots0(J); decor(J)
-    import jobs; jobs.add(J)
+    import jobs; jobs.add(J); jobs.add2(J)
     return J
 
 

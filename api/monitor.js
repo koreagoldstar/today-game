@@ -133,9 +133,20 @@ async function collectAct(today) {
   return { since: first ? first.day : null, days: daysOut, cohorts };
 }
 
+// 오늘의 모험가 통계 (이름 없는 합계만). 열쇠는 MONITOR_KEY 에서 만들어 내므로 따로 보관하지 않는다 · 아래 두 값은 게임 화면에도 있는 공개 값
+const ADV = { url: "https://zusdntglduuqbfaafbjs.supabase.co", key: "sb_publishable_FRxjqkldclftDP3eVzgmzA_afQuA4Vd" };
+async function collectRpg() {
+  if (!process.env.MONITOR_KEY) return null;
+  const key = crypto.createHmac("sha256", process.env.MONITOR_KEY).update("adventure-stats").digest("hex");
+  const r = await fetch(`${ADV.url}/rest/v1/rpc/adv_stats`, { method: "POST", headers: { apikey: ADV.key, "Content-Type": "application/json" }, body: JSON.stringify({ key, days: 14 }), signal: AbortSignal.timeout(5000) });
+  const data = r.ok ? await r.json() : null;
+  return data && data.ok ? data : null;
+}
+
 async function collect(days) {
   const today = stats.seoulDay();
   const list = lastDays(days, today);
+  const rpg = collectRpg().catch(() => null);
   const cmds = [["GET", "todaygame:visits:total"], ["HGETALL", "todaygame:plays"], ["HGETALL", ABACUS_CACHE]];
   for (const d of list) {
     cmds.push(["HGETALL", stats.dayKey("plays", d)]);
@@ -177,6 +188,7 @@ async function collect(days) {
     titles: titles(),
     visitsSince: VISITS_SINCE,
     act: await collectAct(today).catch(() => null),
+    rpg: await rpg,
   };
 }
 

@@ -11,13 +11,14 @@ cd, mr, em, out = n.new("ShaderNodeCameraData"), n.new("ShaderNodeMapRange"), n.
 mr.inputs[1].default_value, mr.inputs[2].default_value, mr.inputs[3].default_value, mr.inputs[4].default_value = NEAR, NEAR + SPAN, 0, 1
 l.new(cd.outputs["View Z Depth"], mr.inputs[0]); l.new(mr.outputs[0], em.inputs[0]); l.new(em.outputs[0], out.inputs[0])
 A = sys.argv[sys.argv.index("--") + 1:]
-NEW = "new" in A  # 모든 층에 쏘기 · 마법 동작만 더 굽기
-SKIP = {"1": ("atk", "skill", "cast"), "2": ("atk", "skill", "shoot"), "w0": ("shoot", "cast")}  # 그 직업이 쓰지 않는 동작
+NEW = "new" in A  # 모두가 함께 쓰는 층에 무투가의 주먹 · 발차기만 더 굽기
+_F = ("punch", "kick")
+SKIP = {"1": ("atk", "skill", "cast", *_F), "2": ("atk", "skill", "shoot", *_F), "3": ("shoot", "cast", *_F), "4": ("atk", "skill", "shoot", "cast"), **{k: ("shoot", "cast", *_F) for k in ("w0", "h0", "a0")}, "cloth": _F, "haircap": _F}  # 그 직업이 쓰지 않는 동작
 for L in [a for a in A if a != "new"]:
     p = os.path.join(OUT, "bake", L)
     os.makedirs(p, exist_ok=True)
     show([L])
-    for a, i, f, t, fc in frames(("shoot", "cast") if NEW else None):
+    for a, i, f, t, fc in frames(_F if NEW else None):
         if a in SKIP.get(L, SKIP.get(L[-1], ())): continue
         face(fc); f(J, t)
         for d in DIRS:

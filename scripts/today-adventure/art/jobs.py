@@ -103,3 +103,101 @@ def add(J):
 
 JOB = {1: (["body", "cloth1", "hair", "w1"], ["body", "haircap", "w1", "h1", "a1", "g0", "b0"]),
        2: (["body", "cloth2", "hair", "w2"], ["body", "haircap", "w2", "h2", "a2", "g0", "b0"])}
+
+
+# ───────────────── 성기사(3) · 무투가(4) ─────────────────
+def hammer3(J):
+    """햇살 망치(오른손) + 해 무늬 방패(왼팔)"""
+    g = grip(J, "w3"); g.scale = (1.25,) * 3
+    S1, S2, B = rgb("#f4f7ff"), rgb("#a9b8d6"), rgb("#4f8fe0")
+    rings("pole", [(-.16, .020, .020), (-.13, .026, .026), (.42, .024, .024)], [GOLD, LEATHER2, LEATHER], parent=g, seg=12)
+    ball("pommel", .036, GOLD, parent=g, loc=(0, 0, -.17), mat="metal", seg=12, n=5)
+    h = joint("hh", g, (0, 0, .49)); h.rotation_euler = (0, math.radians(90), 0)
+    rings("hd", [(-.215, .080, .080), (-.20, .112, .112), (-.13, .118, .118), (-.115, .092, .092), (.115, .092, .092), (.13, .118, .118), (.20, .112, .112), (.215, .080, .080)], [S2, S1, GOLD, S1, GOLD, S1, S2], parent=h, seg=22, mat="metal")
+    for y in (-1, 1): ball("gem", (.050, .024, .050), rgb("#ffe27a"), parent=g, loc=(0, .094 * y, .49), mat="glow", seg=14, n=5)
+    s = joint("shj", J["foreL"], (.085, -.02, -.10)); s.rotation_euler = (0, 0, math.radians(68)); s.scale = (1.15,) * 3
+    P = [(-.17, .19), (0, .235), (.17, .19), (.185, .02), (.12, -.15), (0, -.25), (-.12, -.15), (-.185, .02)]
+    plate("sh", P, .040, B, bev=.25, edge=GOLD, parent=s, mat="metal")
+    ball("sun", (.062, .022, .062), rgb("#ffe27a"), parent=s, loc=(0, -.045, .02), mat="glow", seg=16, n=5)
+    for i in range(8):
+        a = math.radians(i * 45); d = Vector((math.cos(a), 0, math.sin(a)))
+        lock("ray", [d * .070 + Vector((0, -.043, .02)), d * .118 + Vector((0, -.040, .02))], [.022, .003], .012, rgb("#fff3b8"), parent=s, out=(0, 9, 0), mat="glow", k=1)
+
+
+def wing_helm(J):
+    """양옆에 하얀 날개가 달린 은빛 투구"""
+    CUR["layer"] = "h3"
+    h, S1, S2 = J["head"], rgb("#f0f4ff"), rgb("#aebcda")
+    rings("cap", [(.13, .470, .458), (.20, .474, .462), (.32, .415, .405), (.43, .28, .275), (.49, .10, .10)], [S2, S1, S1, S1], parent=h, loc=HC, seg=40, mat="metal")
+    rings("rim", [(.115, .478, .466), (.135, .496, .484), (.185, .496, .484), (.205, .478, .466)], GOLD, parent=h, loc=HC, seg=40, k=1, top=False, bottom=False, mat="metal")
+    lock("crest", [(0, -.45, .24), (0, -.32, .44), (0, 0, .545), (0, .30, .43), (0, .44, .22)], [.030, .046, .050, .046, .020], .040, GOLD, rgb("#ffe9a0"), parent=joint("cj", h, HC), out=(9, 0, 0), mat="metal")
+    ball("jem", (.055, .035, .062), rgb("#7fd0ff"), parent=h, loc=HC + Vector((0, -.485, .175)), mat="glow", seg=16, n=6)
+    for x in (-1, 1):
+        for i, (l, up) in enumerate(((.36, 66), (.32, 44), (.24, 20))):
+            a = math.radians(up); p = HC + Vector((.455 * x, .02, .17 - i * .035)); d = Vector((math.cos(a) * x * .75, .42, math.sin(a)))
+            lock("wf", [p, p + d * l * .5, p + d * l], [.045, .080, .006], .020, rgb("#d6e4ff"), rgb("#ffffff"), parent=h, out=HC + Vector((0, 0, -.3)), mat="leaf")
+        ball("wb", (.050, .058, .058), GOLD, parent=h, loc=HC + Vector((.475 * x, 0, .15)), mat="metal", seg=14, n=5)
+
+
+HOLY = dict(c=("#f4f1ea", "#9fb0d6", "#ffd566"), scarf=("#2f62b4", "#4f8fe0", "#9fd0ff"), back=("#4f8fe0", "#2b4fa0"))
+
+
+def armor3(J):
+    armor0(J, **HOLY)
+    t, S = J["torso"], rgb("#eef3ff")
+    ball("chest", (.150, .070, .125), S, parent=t, loc=(0, -.115, .235), mat="metal", seg=24, n=8)
+    ball("cj", (.040, .022, .040), rgb("#ffe27a"), parent=t, loc=(0, -.186, .245), mat="glow", seg=14, n=5)
+    for s, x in (("R", -1), ("L", 1)):
+        for k, (r, z) in enumerate(((.108, .015), (.100, -.045))):
+            ball("pl", (r, r * 1.02, r * .62), S if k == 0 else rgb("#c3d0ea"), parent=J["arm" + s], loc=(.022 * x, 0, z), mat="metal", seg=20, n=7)
+
+
+def fists4(J):
+    """두 손에 낀 커다란 무투 장갑"""
+    CUR["layer"] = "w4"
+    J = {**J, **{k: joint("big", J[k], (0, 0, 0)) for k in ("handR", "handL")}}
+    for k in ("handR", "handL"): J[k].scale = (1.28,) * 3
+    R1, R2, W = rgb("#ff6a4a"), rgb("#b8322e"), rgb("#fff3dc")
+    for s in "RL":
+        h, f = J["hand" + s], J["fore" + s]
+        ball("fist", (.112, .122, .112), lambda v: mix(R2, R1, max(0, min(1, .5 + v.z * 5))), parent=h, loc=(0, -.012, -.050), seg=22, n=8)
+        lock("thumb", [(0, -.05, .015), (0, -.130, -.030), (0, -.128, -.075)], [.044, .046, .036], .042, R1, parent=h, out=(.3, 0, 0))
+        for q in (-1, 0, 1): ball("stud", .026, GOLD, parent=h, loc=(.052 * q, -.075, -.142), mat="metal", seg=10, n=5)
+        rings("wrap", [(-.135, .064, .064), (-.110, .078, .078), (-.060, .086, .086), (-.030, .090, .090)], [W, rgb("#e6d2ae"), W], parent=f, seg=18, k=1)
+
+
+def headband4(J):
+    """붉은 머리띠: 머리카락 위에 두르고 끈이 뒤로 날린다"""
+    CUR["layer"] = "h4"
+    j = joint("hbj", J["head"], HC); j.rotation_euler = (math.radians(-5), 0, 0)
+    A, B = rgb("#e8483c"), rgb("#ff8a5c")
+    rings("hb", [(.110, .474, .474), (.122, .492, .492), (.195, .484, .486), (.207, .466, .468)], [B, A, B], parent=j, seg=44, k=1, top=False, bottom=False)
+    plate("pl", [(-.085, -.045), (.085, -.045), (.100, 0), (.085, .045), (-.085, .045), (-.100, 0)], .022, GOLD, edge=rgb("#c98a2c"), parent=j, loc=(0, -.500, .158), mat="metal")
+    ball("kn", (.062, .046, .054), A, parent=j, loc=(0, .505, .155), seg=14, n=5)
+    for x, dz in ((-1, 0), (1, -.09)):
+        lock("rib", [(.02 * x, .51, .15), (.10 * x, .62, .10 + dz), (.13 * x, .66, -.08 + dz), (.22 * x, .74, -.24 + dz)], [.030, .056, .056, .040], .014, A, B, parent=j, out=(0, 0, .1))
+
+
+def gi4(J):
+    """소매 없는 도복 + 검은 띠"""
+    CUR["layer"] = "a4"
+    t, O, O2, W, K = J["torso"], rgb("#ff9a3c"), rgb("#d8642a"), rgb("#fff3dc"), rgb("#3a3350")
+    rings("tunic", [(0, .196, .160), (.10, .198, .162), (.22, .188, .152), (.33, .170, .140), (.41, .146, .124), (.45, .10, .10)], [O2, O, O, O, O], parent=t, seg=36)
+    rings("skirt", [(-.165, .285, .250), (-.140, .280, .246), (-.06, .236, .202), (.05, .200, .165)], [W, O2, O], parent=J["hips"], top=False, bottom=False, seg=44, wob=lambda a, k: 1 + .05 * math.sin(a * 5) * (1 - k))
+    for x in (-1, 1):
+        lock("lap", [(.125 * x, -.06, .43), (.080 * x, -.150, .34), (-.020 * x, -.176, .20), (-.055 * x, -.182, .10)], [.030, .036, .036, .030], .016, W, parent=t, out=(0, .3, .2))
+        rings("arm", [(-.030, .098, .100), (.010, .104, .106), (.055, .070, .072)], [W, O], parent=J["arm" + ("R" if x < 0 else "L")], seg=20)
+        lock("bt", [(.015 * x, -.195, .055), (.055 * x, -.235, -.03), (.075 * x, -.262, -.13)], [.030, .034, .030], .014, K, rgb("#6a5f8c"), parent=t, out=(0, 2, 0))
+    rings("belt", [(.015, .204, .168), (.030, .218, .182), (.090, .216, .180), (.105, .202, .166)], K, parent=t, seg=36, k=1)
+    ball("knot", (.046, .032, .040), K, parent=t, loc=(0, -.198, .060), seg=12, n=5)
+
+
+def add2(J):
+    hammer3(J); wing_helm(J); fists4(J); headband4(J); gi4(J)
+    as_layer("a3", armor3, J)
+    as_layer("cloth3", plain, J, ("#f4f1ea", "#a9b8d6", "#ffd566"), HOLY["scarf"], -.15)
+    as_layer("cloth4", plain, J, ("#ffb45c", "#d8702e", "#fff3dc"), ("#b8322e", "#e8483c", "#ff8a5c"))
+
+
+JOB[3] = (["body", "cloth3", "hair", "w3"], ["body", "haircap", "w3", "h3", "a3", "g0", "b0"])
+JOB[4] = (["body", "cloth4", "hair", "w4"], ["body", "hair", "w4", "h4", "a4", "g0", "b0"])

@@ -9,7 +9,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "out", "bake")
 DST = os.path.join(HERE, "..", "..", "..", "games", "today-adventure", "assets")
 os.makedirs(DST, exist_ok=True)
-LAYERS = ["body", "cloth", "hair", "haircap", "w0", "h0", "a0", "g0", "b0", "crown", "halo", "wings", "w1", "h1", "a1", "cloth1", "w2", "h2", "a2", "cloth2"]
+LAYERS = ["body", "cloth", "hair", "haircap", "w0", "h0", "a0", "g0", "b0", "crown", "halo", "wings", "w1", "h1", "a1", "cloth1", "w2", "h2", "a2", "cloth2", "w3", "h3", "a3", "cloth3", "w4", "h4", "a4", "cloth4"]
 
 
 def shelves(sizes, width):
@@ -71,8 +71,12 @@ if __name__ == "__main__":
         F = foot(304, 18, 1.0, 80)
         for l in LAYERS:
             d = os.path.join(SRC, l)
-            m = pack("hero-" + l, {f[:-4]: os.path.join(d, f) for f in frames(d)}, F, True)
-            json.dump(m, open(os.path.join(DST, f"hero-{l}.json"), "w"), separators=(",", ":"))
+            # 모두가 함께 쓰는 층에서 무투가만 쓰는 동작은 따로 담아, 다른 직업은 내려받지 않게 한다
+            K = [f for f in frames(d) if re.match("punch|kick", f)] if not l.endswith("4") else []
+            for n, fs in ((l, [f for f in frames(d) if f not in K]), (l + "k", K)):
+                if not fs or os.environ.get("ONLY") and n not in os.environ["ONLY"].split(): continue
+                m = pack("hero-" + n, {f[:-4]: os.path.join(d, f) for f in fs}, F, True)
+                json.dump(m, open(os.path.join(DST, f"hero-{n}.json"), "w"), separators=(",", ":"))
     if "mobs" in what:
         NEW = ("berryslime", "poisonshroom", "hornrabbit", "fox", "mossgolem", "goldbug", "crystalbat", "miner", "vampbat", "swampzombie", "wraith", "boneking", "lavabug", "hellhound", "ashmage", "firedrake", "goldslime", "frostdrake", "moonwolf", "holygolem")
         BIG = ("kingslime", "crystalgolem", "lich", "ifrit", "elderdragon")

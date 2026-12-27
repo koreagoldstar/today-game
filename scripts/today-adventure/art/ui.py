@@ -288,6 +288,101 @@ def i_meteor():
     for x, z, r in ((-.30, -.12, .06), (-.14, -.28, .075), (-.32, -.32, .05)): ball("cr", (r, .03, r), rgb("#4b2a48"), loc=(x, -.33, z), seg=12, n=4, line=0)
 
 
+# ── 성기사 · 무투가 ──
+def hammer_(loc, rot, s=1.0):
+    j = joint("h", None, loc); j.rotation_euler = (0, math.radians(rot), 0); j.scale = (s, s, s); W = rgb("#f4f7ff")
+    rings("pl", [(-.62, .045, .045), (-.56, .055, .055), (.40, .05, .05)], [G, WD, WD], parent=j, seg=12)
+    q = joint("q", j, (0, 0, .46)); q.rotation_euler = (0, math.radians(90), 0)
+    rings("hd", [(-.36, .15, .15), (-.33, .20, .20), (-.21, .21, .21), (-.19, .16, .16), (.19, .16, .16), (.21, .21, .21), (.33, .20, .20), (.36, .15, .15)], [SD, W, G, W, G, W, SD], parent=q, seg=24, mat="metal")
+    ball("gm", (.09, .05, .09), rgb("#ffe27a"), parent=j, loc=(0, -.17, .46), mat="glow", seg=16, n=5)
+def fist_(loc, s=1.0, rot=0):
+    j = joint("f", None, loc); j.scale = (s, s, s); j.rotation_euler = (0, math.radians(rot), 0); A, B, W = rgb("#ff6a4a"), rgb("#b8322e"), rgb("#fff3dc")
+    ball("f", (.34, .28, .31), lambda v: mix(B, A, max(0, min(1, .5 + v.z * 2))), parent=j, loc=(0, 0, .08), seg=26, n=9)
+    lock("th", [(-.26, -.12, -.02), (-.08, -.30, -.06), (.12, -.30, .0)], [.09, .10, .08], .09, A, parent=j, out=(0, 9, 0))
+    for i in range(3): ball("st", .055, G, parent=j, loc=(-.18 + .18 * i, -.20, .27), mat="metal", seg=12, n=5)
+    rings("wr", [(-.46, .17, .15), (-.40, .20, .17), (-.24, .21, .18), (-.18, .19, .16)], [W, rgb("#e6d2ae"), W], parent=j, seg=20)
+def sun_(x, z, r): ball("sn", (r, r * .4, r), rgb("#ffe27a"), loc=(x, -.05, z), mat="glow", seg=20, n=7); rays_(x, z, r * 1.2, r * 2.3, 8, "#ffcf52", r * .36)
+def shield_(s=1.0, loc=(0, 0, 0)):
+    P = [(-.34 * s, .34 * s), (0, .45 * s), (.34 * s, .34 * s), (.36 * s, .02), (.23 * s, -.30 * s), (0, -.50 * s), (-.23 * s, -.30 * s), (-.36 * s, .02)]
+    plate("sh", P, .12, rgb("#4f8fe0"), bev=.2, edge=G, mat="metal", loc=loc)
+def wing_(q, c="#d6e4ff", x=.10, z=-.10, l=1.0):
+    for a, k in ((72, .62), (50, .68), (28, .62), (6, .46)):
+        t = math.radians(a); d = V(q * math.cos(t), 0, math.sin(t)); lock("wg", [(x * q, .02, z), V(x * q, .02, z) + d * k * l * .55, V(x * q, .02, z) + d * k * l], [.05, .13 * l, .01], .05, rgb(c), rgb("#ffffff"), out=(0, 90, 0), mat="leaf")
+def i_w3(): hammer_((-.16, 0, -.18), 40, 1.0)
+def i_w4(): fist_((.02, 0, .04), 1.35, 14)
+def i_holy(): rays_(.14, .14, .24, .70, 9, "#ffd24a", .09, 12); hammer_((-.16, -.2, -.20), 42, .92)
+def i_lightwave():
+    for r, c in ((.62, "#ffcf52"), (.42, "#fff0a0")): lock("r", [(math.cos(t) * r, 0, math.sin(t) * r) for t in np.linspace(0, 2 * math.pi, 33)], [.05] * 33, .05, rgb(c), rgb("#ffffff"), k=1, out=(0, 90, 0), mat="glow")
+    sun_(0, 0, .15)
+def i_aegis(): shield_(1.15); ball("sn", (.13, .06, .13), rgb("#ffe27a"), loc=(0, -.16, .03), mat="glow", seg=20, n=7); [glow_("ry", [(math.cos(t) * .16, -.14, .03 + math.sin(t) * .16), (math.cos(t) * .27, -.14, .03 + math.sin(t) * .27)], [.045, .004], "#fff3b8") for t in np.linspace(0, 2 * math.pi, 9)[:8]]
+def i_judge():
+    glow_("bm", [(0, .15, .70), (0, .15, -.55)], [.30, .42], "#ffe9a0", "#ffffff", .03); hammer_((0, -.1, .22), 180, .95); rays_(0, -.42, .16, .56, 8, "#ffb43c", .08, 12)
+def i_angel():
+    for q in (-1, 1): wing_(q)
+    lock("ht", [(-.17, -.1, .10), (0, -.14, .02), (.17, -.1, .10)], [.13, .11, .13], .11, rgb("#ff8fa8"), rgb("#ffd8e0"), mat="metal", out=(0, 9, 0)); lock("ht2", [(0, -.14, .06), (0, -.12, -.26)], [.21, .01], .11, rgb("#ff8fa8"), mat="metal", out=(0, 9, 0))
+    lock("hl", [(math.cos(t) * .24, 0, .46 + math.sin(t) * .07) for t in np.linspace(0, 2 * math.pi, 25)], [.03] * 25, .03, rgb("#ffe27a"), k=1, out=(0, 90, .46), mat="glow")
+def i_heaven():
+    for x, w, h in ((-.40, .11, .62), (.40, .11, .62), (0, .20, 1.0)): glow_("bm", [(x, .1, .66), (x, .1, .66 - h * 1.15)], [w, w * 1.5], "#ffcf52", "#ffffff", .04)
+    for q in (-1, 1): wing_(q, "#ffe9a8", .10, -.16, .92)
+    sun_(0, -.10, .16)
+def i_fist():
+    for z, l in ((.26, .5), (.02, .62), (-.24, .46)): glow_("ln", [(-.66, .1, z), (-.66 + l, .1, z)], [.004, .07], "#ffb04a", "#fff0c0")
+    fist_((.18, 0, .02), 1.05, 82)
+def i_whirl():
+    for k in range(3):
+        a0 = k * 2.094 + .5; glow_("sw", [(math.cos(a0 + t) * (.64 - t * .10), .1, math.sin(a0 + t) * (.64 - t * .10)) for t in np.linspace(0, 2.0, 9)], [.01, .06, .10, .12, .12, .10, .08, .05, .01], "#ff8a3c", "#ffe9b0", k=2)
+    ball("sh", (.20, .14, .12), rgb("#a9683a"), loc=(.02, -.1, -.08), seg=18, n=7); rings("sf", [(-.04, .10, .10), (.20, .11, .11)], rgb("#c98a52"), loc=(-.08, -.1, -.04), seg=16); rings("cf", [(.16, .13, .13), (.26, .13, .13)], rgb("#f3e2b0"), loc=(-.08, -.1, -.04), seg=16)
+def i_counter():
+    for a0, c in ((.35, "#5fc8ff"), (3.49, "#ff8a5c")):
+        glow_("ar", [(math.cos(a0 + t) * .52, .05, math.sin(a0 + t) * .52) for t in np.linspace(0, 2.2, 9)], [.05, .08, .09, .09, .09, .08, .08, .07, .07], c, "#ffffff", k=2)
+        t = a0 + 2.25; p, d, n = V(math.cos(t), 0, math.sin(t)) * .52, V(-math.sin(t), 0, math.cos(t)), V(math.cos(t), 0, math.sin(t)); plate("hd", [((p + n * .17).x, (p + n * .17).z), ((p + d * .26).x, (p + d * .26).z), ((p - n * .17).x, (p - n * .17).z)], .06, rgb(c), mat="metal")
+    fist_((0, -.1, .02), .72)
+def i_flurry():
+    for x, z, s in ((-.30, .30, .55), (.34, .22, .60), (-.36, -.24, .58)): fist_((x, .3, z), s, 20)
+    fist_((.12, -.3, -.10), .92, 20); rays_(.12, -.06, .42, .70, 10, "#ffcf52", .06)
+def i_uprise():
+    for k, r in enumerate((.50, .38, .26)):
+        glow_("tw", [(math.cos(t) * r, .1, -.50 + k * .26 + math.sin(t) * r * .30) for t in np.linspace(-.4, 5.4, 15)], [.01, .05, .06, .07, .07, .07, .07, .07, .07, .07, .07, .06, .05, .03, .01], "#4fb4ff", "#e2f6ff", k=2)
+    fist_((0, -.2, .28), .80); glow_("up", [(0, .1, -.6), (0, .1, .1)], [.02, .16], "#8fd8ff", "#ffffff")
+def i_kiwave():
+    for a, l, w in ((0, 1.0, .22), (18, .80, .14), (-18, .80, .14)): t = math.radians(a); glow_("f", [(-.60, .08, 0), (-.60 + math.cos(t) * l * .5, .08, math.sin(t) * l * .5), (-.60 + math.cos(t) * l, .08, math.sin(t) * l)], [.01, w * .7, w], "#4f9fff", "#d8f4ff")
+    orb_(.30, "#4fb4ff", "#ffffff", (.22, -.10, 0)); rays_(.22, 0, .34, .56, 9, "#9fe0ff", .06)
+
+
+# ── 오래 키우기 (레벨 11부터): 재료 다섯 · 알 · 탑 · 도감 ──
+def gem_(loc, s, a, b, tilt=0):
+    j = joint("g", None, loc); j.rotation_euler = (0, math.radians(tilt), 0); j.scale = (s, s, s)
+    rings("gm", [(-.52, .02, .02), (-.30, .20, .18), (.18, .24, .20), (.52, .02, .02)], [rgb(a), mix(rgb(a), rgb(b), .5), rgb(b)], parent=j, seg=6, mat="metal")
+def i_dust():
+    rings("jar", [(-.54, .30, .30), (-.46, .40, .40), (-.05, .42, .42), (.12, .26, .26)], [rgb("#ffb93e"), rgb("#ffd86a"), rgb("#fff0b0")], seg=26, mat="metal")
+    rings("rim", [(.10, .28, .28), (.20, .30, .30), (.24, .20, .20)], ST, seg=24, mat="metal"); rings("ck", [(.22, .20, .20), (.44, .23, .23), (.47, .16, .16)], WM, seg=18)
+    for x, z, r in ((-.16, -.16, .15), (.16, -.32, .11), (.12, .0, .08), (.44, .40, .15), (-.46, .34, .11)): rays_(x, z, .01, r, 4, "#fffbe0", r * .4)
+def i_crystal(): gem_((.02, 0, .04), 1.05, "#2f8fe8", "#c8f4ff", 8); gem_((-.34, .05, -.24), .62, "#4aa8f0", "#d8f8ff", -22); gem_((.36, .05, -.28), .54, "#4aa8f0", "#d8f8ff", 26)
+def i_essence():
+    ball("c", .36, lambda v: mix(rgb("#8a4af0"), rgb("#ffd0ff"), max(0, min(1, .5 + v.z / .5))), mat="glow", seg=28, n=10)
+    lock("or", [(math.cos(t) * .58, math.sin(t) * .5, math.sin(t) * .20 + math.cos(t) * .16) for t in np.linspace(0, 2 * math.pi, 29)], [.035] * 29, .03, G, k=1, out=(0, 0, 0), mat="metal")
+    rays_(0, 0, .01, .30, 4, "#ffffff", .11)
+def i_note():
+    slab("cv", .38, .50, .06, .05, .10, rgb("#3f9a86"), rgb("#2a6e62")); slab("pg", .32, .44, .03, -.04, .03, rgb("#fff6dc"), rgb("#dcc79a"), loc=(.03, 0, 0))
+    for z in (.26, .10, -.06): lock("l", [(-.16, -.09, z), (.24, -.09, z)], [.022, .022], .012, rgb("#7a9a92"), line=0, out=(0, 9, 0))
+    ball("bulb", .13, rgb("#ffe27a"), loc=(.04, -.12, -.26), mat="glow", seg=16, n=6); lock("pen", [(.20, -.16, -.52), (.50, -.16, .12)], [.03, .06], .05, rgb("#ff7a5c"), out=(0, 9, 0))
+def i_petbit():
+    ball("m", (.27, .12, .23), rgb("#ff9ac0"), loc=(0, 0, -.18), seg=24, n=8, mat="metal")
+    for x, z, r in ((-.34, .06, .115), (-.13, .27, .125), (.13, .27, .125), (.34, .06, .115)): ball("t", (r, .09, r * 1.2), rgb("#ff9ac0"), loc=(x, 0, z), seg=18, n=7, mat="metal")
+    rays_(.42, .46, .01, .17, 4, "#fff3b0", .06)
+def i_egg():
+    ball("e", (.40, .38, .50), lambda v: rgb("#ff9a7a") if math.sin(v.x * 13) * math.sin(v.z * 11 + 1) > .35 else rgb("#fff3dc"), loc=(0, 0, .02), seg=40, n=20)
+    lock("n", [(math.cos(t) * .44, math.sin(t) * .40, -.38) for t in np.linspace(0, 2 * math.pi, 21)], [.11] * 21, .10, rgb("#c98a4a"), k=1, out=(0, 0, -.38))
+def i_tower():
+    rings("t", [(-.60, .36, .36), (-.52, .32, .32), (-.10, .25, .25), (.16, .23, .23)], [rgb("#a8b0c8"), rgb("#dfe5f2"), rgb("#f2f6ff")], seg=20); rings("tp", [(.14, .30, .30), (.28, .31, .31)], rgb("#c2cbe0"), seg=20)
+    rings("rf", [(.27, .33, .33), (.44, .20, .20), (.68, .01, .01)], [rgb("#6a5af0"), rgb("#9a8aff")], seg=20)
+    for z, w in ((-.02, .055), (-.34, .07)): slab("w", w, w * 1.5, .04, -.27 if z > -.2 else -.30, .02, rgb("#ffd86a"), rgb("#8a6a30"), loc=(0, 0, z), line=0)
+    for x, z, r in ((-.44, -.40, .16), (.46, -.18, .15), (.34, -.50, .18), (-.32, -.56, .14)): ball("cl", (r * 1.5, r * .7, r * .8), rgb("#ffffff"), loc=(x, -.24, z), seg=16, n=6, line=0)
+def i_codex():
+    slab("b", .42, .50, .06, .06, .14, rgb("#b8443c"), rgb("#7e2a2a")); slab("pg", .05, .46, .02, -.02, .05, rgb("#fff1cf"), rgb("#dcb988"), loc=(.40, 0, 0))
+    plate("s", [(math.cos(math.pi / 2 + i * math.pi / 5) * (.24 if i % 2 == 0 else .11), math.sin(math.pi / 2 + i * math.pi / 5) * (.24 if i % 2 == 0 else .11)) for i in range(10)], .04, G, loc=(0, -.14, .02), mat="metal")
+    for x, z in ((-.36, .44), (.36, .44), (-.36, -.44), (.36, -.44)): ball("c", (.08, .06, .08), G, loc=(x, -.10, z), mat="metal", seg=12, n=5)
+
 
 def icons():
     want = sys.argv[sys.argv.index("--") + 2:]
@@ -295,10 +390,11 @@ def icons():
         if n.startswith("i_") and (not want or n[2:] in want):
             kit.scene_setup(size=128, elev=12, px=88, target=0, samples=32); kit._mats.clear()
             kit.CUR["layer"] = "icon"
-            f(); shot(f"{OUT}/ui/{n[2:]}.png" if n not in ("i_w0", "i_w1", "i_w2", "i_ring0") else f"{OUT}/ui/item-{n[2:]}.png")
+            f(); shot(f"{OUT}/ui/{n[2:]}.png" if n not in ("i_w0", "i_w1", "i_w2", "i_w3", "i_w4", "i_ring0") else f"{OUT}/ui/item-{n[2:]}.png")
     if want and "gear" not in want: return
     # 장비 아이콘은 실제로 입는 모델 그대로
-    for l, yaw in (("h0", 22), ("a0", 22), ("g0", 0), ("b0", 28), ("h1", 22), ("a1", 22), ("h2", 22), ("a2", 22)):
+    for l, yaw in (("h0", 22), ("a0", 22), ("g0", 0), ("b0", 28), ("h1", 22), ("a1", 22), ("h2", 22), ("a2", 22), ("h3", 22), ("a3", 22), ("h4", 22), ("a4", 22)):
+        if want and l not in want: continue
         s = kit.scene_setup(size=128, elev=14, px=88, target=0, samples=32); kit._mats.clear()
         J = build()
         if l == "g0":

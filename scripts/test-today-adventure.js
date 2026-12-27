@@ -4,6 +4,7 @@
  *  실행: node scripts/test-today-adventure.js
  */
 const { chromium } = require("playwright");
+const mine = new (require("async_hooks").AsyncLocalStorage)(); // 점검마다 연 화면: 끝나면 닫는다
 const URL = "http://localhost:3456/games/today-adventure/";
 let bad = 0, n = 0;
 const ok = (v, name) => { n++; if (!v) bad++; console.log(v ? "  ok " : "FAIL ", name); };
@@ -15,7 +16,7 @@ const sql = (q, ...args) => T({ sql: q, args });
   const open = async (w, h, ctx, story, job = 0) => {
     const ctxGiven = ctx;
     ctx = ctx || (await br.newContext({ viewport: { width: w, height: h }, isMobile: w < 600, hasTouch: w < 600 }));
-    const p = await ctx.newPage();
+    const p = await ctx.newPage(); mine.getStore()?.push(p);
     p.setDefaultTimeout(15000);
     p.errs = [];
     p.on("pageerror", (e) => p.errs.push(e.message));
@@ -128,7 +129,7 @@ const sql = (q, ...args) => T({ sql: q, args });
     for (let i = 0; i < 3; i++) await p.click("#story [data-next]");
     ok(/story-4/.test(await pic()), "이야기 네 장 넘기기");
     await p.click("#story [data-next]");
-    ok(/어떤 모험가/.test(await p.textContent("#modal")) && (await p.locator("#modal .job").count()) === 3, "마을에 들어가기 전에 직업 고르기 (세 가지)");
+    ok(/어떤 모험가/.test(await p.textContent("#modal")) && (await p.locator("#modal .job").count()) === 5, "마을에 들어가기 전에 직업 고르기 (다섯 가지)");
     await p.keyboard.press("Escape"); ok(await p.isVisible("#modal .job"), "직업은 꼭 고르고 시작");
     await reload(p); ok(await p.isVisible("#modal .job"), "고르다 나갔다 와도 다시 고르기");
     await choose(p, 2); await shut(p);
@@ -252,7 +253,7 @@ const sql = (q, ...args) => T({ sql: q, args });
     ok((await row(p)).skills[0] === sk + 1, "스킬 올리기");
     await p.click("[data-rename]"); await p.fill("#nm", "씩씩한" + (Date.now() % 100000)); await p.click('#modal [data-do="yes"]'); await p.waitForTimeout(500);
     ok(/^씩씩한/.test(await p.textContent("#h-name")), "이름 바꾸기");
-    ok(/준비 중/.test(await p.textContent("#panel")), "계정 연결 자리 표시");
+    ok(/복구 코드 보기/.test(await p.textContent("#panel")), "계정: 복구 코드 보기");
     ok(await fits(p), "390 화면에 다 들어옴");
     ok(!p.errs.length, "오류 없음 " + p.errs.join(" | "));
     return p;
@@ -349,7 +350,7 @@ const sql = (q, ...args) => T({ sql: q, args });
   }
 
   async function boss(D, manual) {
-    const p = await open(390, 780, null, false, D % 3);
+    const p = await open(390, 780, null, false, D);
     await shut(p);
     const c = await row(p), lv = D * 10 + 10;
     await sql(`update adventure.characters set level=${lv}, skills='{7,7,6,6}', floors=${D * 10 + 9} where user_id=$1`, c.user_id);
@@ -452,7 +453,7 @@ const sql = (q, ...args) => T({ sql: q, args });
     }
   }
 
-  /** 레벨 14 · 24 · 36 스킬 · 직업마다 다른 막기 · 스킬 설명 창. 세 직업을 각각 */
+  /** 레벨 14 · 24 · 36 스킬 · 직업마다 다른 막기 · 스킬 설명 창. 다섯 직업을 각각 */
   async function late(j) {
     const phone = j === 1, p = await open(phone ? 390 : 1280, phone ? 780 : 760, null, false, j);
     await shut(p);
@@ -460,7 +461,7 @@ const sql = (q, ...args) => T({ sql: q, args });
     ok(c.skills.length === 7 && c.skills.slice(4).every((v) => !v), "처음에는 나중 스킬이 잠겨 있음");
     await p.click('[data-tab="hero"]'); await p.click("[data-book]");
     ok((await p.locator(".book .li").count()) === 7 && (await p.locator(".book").textContent()).includes("레벨 36에 배움"), "스킬 설명 창: 못 배운 것까지 일곱 개");
-    await p.click(`#modal [data-j="${(j + 1) % 3}"]`); ok((await p.locator(".book b").first().textContent()) !== K[0].name, "설명 창에서 다른 직업도 봄");
+    await p.click(`#modal [data-j="${(j + 1) % 5}"]`); ok((await p.locator(".book b").first().textContent()) !== K[0].name, "설명 창에서 다른 직업도 봄");
     ok(await p.evaluate(() => { const r = document.querySelector(".modal-box").getBoundingClientRect(), i = document.querySelector(".modal-in"); i.scrollTop = 9999; return r.right <= innerWidth + 1 && r.top >= 0 && document.querySelector("#modal .btns .btn").getBoundingClientRect().bottom <= innerHeight; }), "설명 창이 화면 안에, 끝까지 내려짐");
     await p.click("#modal .x"); ok(!(await p.isVisible("#modal")), "✕ 로 닫힘");
     // 예전 사람(스킬 네 칸)이 그대로 놀 수 있고, 레벨이 되면 배운다
@@ -487,7 +488,7 @@ const sql = (q, ...args) => T({ sql: q, args });
       pow.atk = 60; s.sk.guard = 1e6; s.sk.shield = 0.02; const h0 = ADV_STAGE.hp(); for (let i = 0; i < 60; i++) s.hurt(m);
       const r = { miss, drop: h0 - ADV_STAGE.hp(), left: s.sk.shield, guard: s.sk.guard }; s.dodge = d; s.sk.guard = 0; pow.atk = keep; return r;
     });
-    ok(j === 1 ? g.miss > 10 && g.miss < 50 : g.miss === 0, `막기: ${["줄이기", "피하기", "보호막"][j]} ${JSON.stringify(g)}`);
+    ok(j === 1 ? g.miss > 10 && g.miss < 50 : g.miss === 0, `막기: ${["줄이기", "피하기", "보호막", "줄이기", "맞받아치기"][j]} ${JSON.stringify(g)}`);
     if (j === 2) ok(g.left <= 0 && g.guard === 0, "보호막은 정해진 만큼 맞으면 깨짐");
     // 자동 사냥으로 새 스킬까지 써도 서버가 모두 인정
     await p.evaluate(() => { window.__k = 0; const e = ADV_STAGE.emit; ADV_STAGE.emit = (k, v) => { if (k === "kill") window.__k++; return e(k, v); }; });
@@ -509,12 +510,13 @@ const sql = (q, ...args) => T({ sql: q, args });
     ok(!p.errs.length, "오류 없음 " + p.errs.join(" | "));
   }
 
-  const jobs = { basics, late0: () => late(0), late1: () => late(1), late2: () => late(2), village, folds, map, roads, skills, network, social, leave, meet, raid, boss0: () => boss(0, true), boss1: () => boss(1), boss2: () => boss(2), boss3: () => boss(3), boss4: () => boss(4) };
+  const jobs = { basics, late0: () => late(0), late1: () => late(1), late2: () => late(2), late3: () => late(3), late4: () => late(4), village, folds, map, roads, skills, network, social, leave, meet, raid, boss0: () => boss(0, true), boss1: () => boss(1), boss2: () => boss(2), boss3: () => boss(3), boss4: () => boss(4) };
   // 시계를 앞으로 돌리는 basics 가 다른 점검의 시간을 흔들지 않게 먼저, 나머지는 함께
   const only = process.argv.slice(2); // 이름을 주면 그 점검만: node test-today-adventure.js skills village
-  const run = (k) => jobs[k]().catch((e) => ok(false, `${k} 중단: ${e.message.split("\n").slice(0, 4).join(" ")}`));
+  const run = (k) => { const l = []; return mine.run(l, jobs[k]).catch((e) => ok(false, `${k} 중단: ${e.message.split("\n").slice(0, 4).join(" ")}`)).finally(() => Promise.all(l.map((p) => p.close().catch(() => {})))); };
   if (!only.length || only.includes("basics")) await run("basics");
-  await Promise.all(Object.keys(jobs).slice(1).filter((k) => !only.length || only.includes(k)).map(run));
+  const rest = Object.keys(jobs).slice(1).filter((k) => !only.length || only.includes(k)); // 세 개씩: 더 많이 열면 컴퓨터가 못 따라가 가짜 실패가 난다
+  await Promise.all(Array.from({ length: 3 }, async () => { while (rest.length) await run(rest.shift()); }));
   await br.close();
   console.log(`${n - bad}/${n} 통과`);
   process.exit(bad ? 1 : 0);

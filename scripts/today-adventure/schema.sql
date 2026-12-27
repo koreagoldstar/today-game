@@ -2,6 +2,7 @@
 -- 표는 모두 adventure 스키마에 두어 API 로 직접 열리지 않는다. 브라우저가 부를 수 있는 것은 public.adv_call 하나뿐이다.
 -- 여러 번 실행해도 안전하다. 밸런스 값은 config.sql (balance.js 에서 만들어짐) 이 넣는다.
 
+set check_function_bodies = off; -- grow.sql 의 함수를 먼저 부르는 곳이 있다 (grow.sql 끝에서 되돌린다)
 create schema if not exists adventure;
 revoke all on schema adventure from public;
 
@@ -44,8 +45,17 @@ create index if not exists characters_floors on adventure.characters (floors des
 -- 마을 상점의 물약 (체력 · 마나). 처음 온 사람은 조금 갖고 시작한다
 alter table adventure.characters alter column skills set default '{1,0,0,0,0,0,0}'; -- 스킬 7칸
 alter table adventure.characters add column if not exists potions int[] not null default '{3,1}';
--- 직업: 0 전사 · 1 궁수 · 2 마법사 (null = 아직 안 고름, 계산은 전사로)
-alter table adventure.characters add column if not exists job int check (job between 0 and 2);
+-- 직업: 0 전사 · 1 궁수 · 2 마법사 · 3 성기사 · 4 무투가 (null = 아직 안 고름, 계산은 전사로)
+alter table adventure.characters add column if not exists job int;
+alter table adventure.characters drop constraint if exists characters_job_check;
+alter table adventure.characters add constraint characters_job_check check (job between 0 and 4);
+-- 레벨 11부터 쓰는 값: ext 덧붙는 능력 합계(천분율) · mats 재료 5가지 · traits {직업: [12칸]} · research 6가지 · pet 데리고 다니는 펫 번호
+alter table adventure.characters add column if not exists ext jsonb not null default '{}';
+alter table adventure.characters add column if not exists mats int[] not null default '{0,0,0,0,0}' check (0 <= all (mats));
+alter table adventure.characters add column if not exists traits jsonb not null default '{}';
+alter table adventure.characters add column if not exists research int[] not null default '{0,0,0,0,0,0}';
+alter table adventure.characters add column if not exists pet int;
+alter table adventure.characters add column if not exists pet_kills int not null default 0;
 
 create table if not exists adventure.inventory (
   id bigint generated always as identity primary key,
@@ -59,6 +69,15 @@ create table if not exists adventure.inventory (
   created_at timestamptz not null default now(),
   unique (user_id, id)
 );
+
+alter table adventure.inventory drop constraint if exists inventory_rarity_check;
+alter table adventure.inventory add constraint inventory_rarity_check check (rarity between 0 and 5);
+-- opts 추가 옵션 [[이름, 값]…] · set_id 지역 세트 · uniq 보스 전용 · trans +10 뒤의 초월 · locked 잠금
+alter table adventure.inventory add column if not exists opts jsonb not null default '[]';
+alter table adventure.inventory add column if not exists set_id int;
+alter table adventure.inventory add column if not exists uniq int;
+alter table adventure.inventory add column if not exists trans int not null default 0 check (trans between 0 and 5);
+alter table adventure.inventory add column if not exists locked boolean not null default false;
 
 create table if not exists adventure.equipment (
   user_id uuid not null, slot int not null, item_id bigint not null unique,
@@ -148,12 +167,38 @@ create table if not exists adventure.raid_hits (
 create index if not exists raid_hits_top on adventure.raid_hits (day, pts desc, at);
 create index if not exists raid_hits_user on adventure.raid_hits (user_id, day);
 
+alter table adventure.raid_hits add column if not exists dmg bigint not null default 0; -- 실제로 준 피해 (주간 보스 랭킹)
+
+-- ── 복구 코드: 코드 자체는 어디에도 남기지 않고 해시만 둔다. links = 다른 기기의 로그인 → 원래 캐릭터
+alter table adventure.profiles add column if not exists code_hash text;
+alter table adventure.profiles add column if not exists code_at timestamptz;
+create unique index if not exists profiles_code on adventure.profiles (code_hash) where code_hash is not null;
+create table if not exists adventure.links (auth_id uuid primary key references auth.users(id) on delete cascade, user_id uuid not null references adventure.profiles(user_id) on delete cascade, at timestamptz not null default now());
+create index if not exists links_user on adventure.links (user_id);
+create table if not exists adventure.recover_tries (user_id uuid primary key references auth.users(id) on delete cascade, hour timestamptz not null, n int not null);
+
+-- ── 도감 · 처음 발견 · 펫 · 탑
+create table if not exists adventure.codex (user_id uuid not null references adventure.characters(user_id) on delete cascade, key int not null, first_at timestamptz not null default now(), n int not null default 1, primary key (user_id, key));
+create table if not exists adventure.firsts (key int primary key, user_id uuid references adventure.characters(user_id) on delete set null, name text not null, job int not null default 0, src text not null, at timestamptz not null default now());
+create table if not exists adventure.pets (user_id uuid not null references adventure.characters(user_id) on delete cascade, pet int not null, level int not null default 1, xp int not null default 0, evo int not null default 0, dup int not null default 0, at timestamptz not null default now(), primary key (user_id, pet));
+create table if not exists adventure.tower_records (
+  user_id uuid primary key references adventure.characters(user_id) on delete cascade, best int not null default 0, best_at timestamptz not null default now(),
+  week date, week_best int not null default 0, week_at timestamptz not null default now(), day date, used int not null default 0
+);
+create index if not exists tower_week on adventure.tower_records (week, week_best desc, week_at);
+
+-- ── 운영자 통계 (사람마다 · 날마다 한 줄, 이름 없이 합계로만 본다) · 주마다 남기는 사본
+create table if not exists adventure.visits (user_id uuid not null references adventure.characters(user_id) on delete cascade, day date not null, secs int not null default 0, level int not null default 1, first text, last text, n jsonb not null default '{}', primary key (user_id, day));
+create index if not exists visits_day on adventure.visits (day);
+create table if not exists adventure.backups (user_id uuid not null references adventure.characters(user_id) on delete cascade, week date not null, at timestamptz not null default now(), data jsonb not null, primary key (user_id, week));
+create table if not exists adventure.ops (id int primary key check (id = 1), key_hash text not null);
+
 -- RLS: 모든 표에 켠다. 자기 것만 읽을 수 있고, 쓰기는 정책이 없어서 누구도 직접 못 한다 (아래 함수만 쓴다).
 do $$ declare t text; begin
   for t in select tablename from pg_tables where schemaname = 'adventure' loop
     execute format('alter table adventure.%I enable row level security', t);
     execute format('drop policy if exists own_read on adventure.%I', t);
-    if t not in ('config', 'seasons', 'raids') then
+    if t not in ('config', 'seasons', 'raids', 'ops', 'backups') then
       execute format('create policy own_read on adventure.%I for select to authenticated using (user_id = (select auth.uid()))', t);
     end if;
   end loop;
@@ -168,29 +213,36 @@ create or replace function adventure.fail_if(bad boolean, code text) returns voi
 
 -- 능력치 계산은 여기 하나뿐이다: 사냥 · 던전 · 랭킹이 모두 이 결과를 쓴다
 drop function if exists adventure.calc(jsonb, int, int[], bigint, bigint, bigint, bigint, bigint);
+drop function if exists adventure.calc(jsonb, int, int, int[], bigint, bigint, bigint, bigint, bigint);
 -- 레벨이 되면 스킬이 저절로 열린다 (빈칸은 0 으로 채워 늘 7칸)
 create or replace function adventure.learn(c jsonb, sk int[], lv int) returns int[] language sql immutable as $$
   select array_agg(case when coalesce(sk[g], 0) = 0 and lv >= (c->'jobs'->0->'skills'->(g-1)->>'minLevel')::int then 1 else coalesce(sk[g], 0) end order by g) from generate_series(1, jsonb_array_length(c->'jobs'->0->'skills')) g $$;
-create or replace function adventure.calc(c jsonb, jb int, lv int, sk int[], a bigint, d bigint, h bigint, cr bigint, sp bigint,
+create or replace function adventure.ex(x jsonb, k text) returns bigint language sql immutable as $$ select coalesce((x->>k)::int, 0)::bigint $$;
+create or replace function adventure.calc(c jsonb, jb int, lv int, sk int[], a bigint, d bigint, h bigint, cr bigint, sp bigint, x jsonb,
   out atk int, out def int, out hp int, out crit int, out aspd int, out power int) language plpgsql immutable as $$
-declare b jsonb := c->'hero'->'base'; p jsonb := c->'hero'->'perLevel'; j jsonb := c->'jobs'->coalesce(jb, 0); q jsonb := j->'stat';
+declare b jsonb := c->'hero'->'base'; p jsonb := c->'hero'->'perLevel'; j jsonb := c->'jobs'->coalesce(jb, 0); q jsonb := j->'stat'; up bigint;
 begin
-  atk := ((b->>'atk')::int + (lv-1) * (p->>'atk')::int + a) * (q->>'atk')::int / 100;
-  def := ((b->>'def')::int + (lv-1) * (p->>'def')::int + d) * (q->>'def')::int / 100;
-  hp := ((b->>'hp')::int + (lv-1) * (p->>'hp')::int + h) * (q->>'hp')::int / 100;
-  crit := least((c->'hero'->>'critMax')::int, (b->>'crit')::int + (j->>'crit')::int + cr);
-  aspd := least((c->'hero'->>'aspdMax')::int, ((b->>'aspd')::int + sp) * (q->>'aspd')::int / 100);
-  power := (atk::bigint * 4 * aspd / 100 * (1000 + crit * 7 / 10) / 1000 + def * 3 + hp / 2 + ((select sum(n) from unnest(sk) n)::int - 1) * (10 + lv))::int;
+  -- x: 레벨 11부터 붙는 능력. 비어 있으면 예전과 똑같은 값이 나온다
+  atk := ((b->>'atk')::int + (lv-1) * (p->>'atk')::int + a) * (q->>'atk')::int / 100 * (1000 + adventure.ex(x, 'atkp')) / 1000;
+  def := ((b->>'def')::int + (lv-1) * (p->>'def')::int + d) * (q->>'def')::int / 100 * (1000 + adventure.ex(x, 'defp')) / 1000;
+  hp := ((b->>'hp')::int + (lv-1) * (p->>'hp')::int + h) * (q->>'hp')::int / 100 * (1000 + adventure.ex(x, 'hpp')) / 1000;
+  crit := least((c->'hero'->>'critMax')::int, (b->>'crit')::int + (j->>'crit')::int + cr + adventure.ex(x, 'crit'));
+  aspd := least((c->'hero'->>'aspdMax')::int, ((b->>'aspd')::int + sp + adventure.ex(x, 'aspd')) * (q->>'aspd')::int / 100);
+  up := adventure.ex(x, 'skd') / 2 + adventure.ex(x, 'aoe') / 4 + adventure.ex(x, 'boss') / 3 + adventure.ex(x, 'dot') / 3 + adventure.ex(x, 'rage') / 4 + adventure.ex(x, 'exec') / 4 + adventure.ex(x, 'thorn') / 12
+    + adventure.ex(x, 'hunt') * 6 + adventure.ex(x, 'chain') / 12 + adventure.ex(x, 'flow') / 3 + case when x ? 'dbl' then 90 else 0 end + adventure.ex(x, 'crmp') * 2 + case when x ? 'spread' then 60 else 0 end;
+  power := (atk::bigint * 4 * aspd / 100 * (1000 + crit * (700 + adventure.ex(x, 'cdmg')) / 1000) / 1000 * (1000 + up) / 1000
+    + (def * 3 + hp / 2) * (1000 + adventure.ex(x, 'eva') + adventure.ex(x, 'dr') + adventure.ex(x, 'regen') * 15 + adventure.ex(x, 'holy') / 2)::bigint / 1000 + ((select sum(n) from unnest(sk) n)::int - 1) * (10 + lv))::int;
 end $$;
 
 create or replace function adventure.recalc(u uuid) returns void language plpgsql as $$
-declare c record; s record; n record;
+declare c adventure.characters; s record; n record; x jsonb;
 begin
   select * into c from adventure.characters where user_id = u;
   select coalesce(sum(i.atk),0) a, coalesce(sum(i.def),0) d, coalesce(sum(i.hp),0) h, coalesce(sum(i.crit),0) cr, coalesce(sum(i.aspd),0) sp into s
     from adventure.equipment e join adventure.inventory i on i.id = e.item_id where e.user_id = u;
-  select * into n from adventure.calc(adventure.cfg(), c.job, c.level, c.skills, s.a, s.d, s.h, s.cr, s.sp);
-  update adventure.characters set atk = n.atk, def = n.def, hp = n.hp, crit = n.crit, aspd = n.aspd,
+  x := adventure.boost(adventure.cfg(), c);
+  select * into n from adventure.calc(adventure.cfg(), c.job, c.level, c.skills, s.a, s.d, s.h, s.cr, s.sp, x);
+  update adventure.characters set ext = x, atk = n.atk, def = n.def, hp = n.hp, crit = n.crit, aspd = n.aspd,
     power_at = case when power <> n.power then adventure.clock() else power_at end, power = n.power where user_id = u;
 end $$;
 
@@ -204,7 +256,7 @@ begin
   foreach k in array array['atk','def','hp','crit','aspd'] loop
     v := 0;
     if m ? k then
-      v := ((m->k->>0)::int + (m->k->>1)::int * it.ilvl)::bigint * mul * it.roll * (100 + (c->'item'->>'plusPct')::int * it.plus) / 10000000;
+      v := ((m->k->>0)::int + (m->k->>1)::int * it.ilvl)::bigint * mul * it.roll * (100 + (c->'item'->>'plusPct')::int * it.plus) * (100 + (c->'grow'->'trans'->>'pct')::int * it.trans) / 1000000000;
       v := greatest(v, 1);
     end if;
     r := r || jsonb_build_object(k, v + coalesce((it.subs->>k)::int, 0));
@@ -218,7 +270,8 @@ create or replace function adventure.enhance_rate(c jsonb, i adventure.inventory
   select least(100, (c->'item'->'enhanceRate'->>i.plus)::int + i.fails * (c->'item'->>'failBonus')::int) $$;
 create or replace function adventure.item_json(i adventure.inventory) returns jsonb language sql stable as $$
   select jsonb_build_object('cost', adventure.enhance_cost(adventure.cfg(), i), 'rate', adventure.enhance_rate(adventure.cfg(), i), 'id', i.id, 'slot', i.slot, 'tier', i.tier, 'lv', i.ilvl, 'r', i.rarity, 'plus', i.plus, 'fails', i.fails,
-    'atk', i.atk, 'def', i.def, 'hp', i.hp, 'crit', i.crit, 'aspd', i.aspd) $$;
+    'atk', i.atk, 'def', i.def, 'hp', i.hp, 'crit', i.crit, 'aspd', i.aspd)
+    || case when i.opts <> '[]' or i.trans > 0 or i.locked or i.set_id is not null or i.uniq is not null then jsonb_strip_nulls(jsonb_build_object('opts', i.opts, 'set', i.set_id, 'uniq', i.uniq, 'trans', i.trans, 'lock', i.locked)) else '{}' end $$;
 
 create or replace function adventure.sell_price(c jsonb, i adventure.inventory) returns bigint language sql stable as $$
   select (((c->'item'->'sellGold'->>0)::int + (c->'item'->'sellGold'->>1)::int * i.ilvl)::bigint * (c->'rarities'->i.rarity->>'mul')::int * (10 + i.plus * 3) / 1000) $$;
@@ -226,16 +279,18 @@ create or replace function adventure.sell_price(c jsonb, i adventure.inventory) 
 create or replace function adventure.pick_rarity(w jsonb) returns int language plpgsql as $$
 declare x int := floor(random() * 1000); r int;
 begin
-  for r in 0..4 loop x := x - (w->>r)::int; if x < 0 then return r; end if; end loop;
+  for r in 0..jsonb_array_length(w) - 1 loop x := x - (w->>r)::int; if x < 0 then return r; end if; end loop;
   return 0;
 end $$;
 
 create or replace function adventure.mission(u uuid, kind text, n int) returns void language plpgsql as $$
-declare m jsonb; d date := adventure.game_day(adventure.clock());
+declare m jsonb; d date; lv int; dd date := adventure.game_day(adventure.clock()); wk date := (adventure.season_of(adventure.clock())).id;
 begin
   if n <= 0 then return; end if;
+  select level into lv from adventure.characters where user_id = u;
   for m in select * from jsonb_array_elements(adventure.cfg()->'missions') loop
-    if m->>'type' = kind then
+    if m->>'type' = kind and lv >= coalesce((m->>'min')::int, 1) then
+      d := case when m ? 'week' then wk else dd end;
       insert into adventure.daily_missions as t (user_id, day, code, progress, done_at) values (u, d, m->>'id', least(n, (m->>'n')::int), case when n >= (m->>'n')::int then adventure.clock() end)
       on conflict (user_id, day, code) do update set progress = least((m->>'n')::int, t.progress + n),
         done_at = coalesce(t.done_at, case when t.progress + n >= (m->>'n')::int then adventure.clock() end);
@@ -244,31 +299,41 @@ begin
 end $$;
 
 -- 장비 하나를 만들어 준다. 가방이 꽉 찼으면 바로 팔아 골드로 준다.
-create or replace function adventure.give_item(u uuid, p_tier int, p_lv int, p_rarity int) returns jsonb language plpgsql as $$
-declare c jsonb := adventure.cfg(); it adventure.inventory; k text; s jsonb := '{}'; g bigint; n int; sl int := floor(random() * 6);
+-- p_slot · p_set · p_uniq: 정해 둔 부위 · 세트 · 보스 전용. 레벨 11부터는 희귀 이상에 옵션이 붙고 지역 세트도 나온다
+drop function if exists adventure.give_item(uuid, int, int, int);
+create or replace function adventure.give_item(u uuid, p_tier int, p_lv int, p_rarity int, p_src text default 'hunt', p_slot int default null, p_set int default null, p_uniq int default null) returns jsonb language plpgsql as $$
+declare c jsonb := adventure.cfg(); it adventure.inventory; k text; s jsonb := '{}'; g bigint; n int; sl int := floor(random() * 6); op jsonb := '[]'; st int := p_set; ch record;
 begin
+  select level, job, name into ch from adventure.characters where user_id = u;
+  if p_rarity = 5 and p_tier < (c->'grow'->>'mythicTier')::int then p_rarity := 4; end if;
   -- 비어 있는 부위가 있으면 절반은 그 부위로 (시작이 덜 답답하게)
   if random() < 0.5 then
     select x into n from generate_series(0,5) x where not exists (select 1 from adventure.inventory where user_id = u and slot = x) order by random() limit 1;
     sl := coalesce(n, sl);
   end if;
+  sl := coalesce(p_slot, sl);
+  if ch.level >= (c->'grow'->'open'->>'forge')::int and p_rarity >= 2 then
+    op := adventure.roll_opts(c, sl, p_rarity, p_lv, '[]');
+    if st is null and p_uniq is null and random() * 100 < (c->'grow'->>'setPct')::int then st := p_tier; end if;
+  end if;
   for k in select key from jsonb_object_keys(c->'subs') key order by random() limit (c->'rarities'->p_rarity->>'subs')::int loop
     s := s || jsonb_build_object(k, greatest(1, floor(((c->'subs'->k->>0)::int + (c->'subs'->k->>1)::int * p_lv) / 10.0 * (0.8 + random() * 0.4)))::int);
   end loop;
-  insert into adventure.inventory (user_id, slot, tier, ilvl, rarity, roll, subs)
-    values (u, sl, p_tier, p_lv, p_rarity, (c->'item'->>'rollMin')::int + floor(random() * ((c->'item'->>'rollMax')::int - (c->'item'->>'rollMin')::int + 1)), s) returning * into it;
+  insert into adventure.inventory (user_id, slot, tier, ilvl, rarity, opts, set_id, uniq, roll, subs)
+    values (u, sl, p_tier, p_lv, p_rarity, op, st, p_uniq, (c->'item'->>'rollMin')::int + floor(random() * ((c->'item'->>'rollMax')::int - (c->'item'->>'rollMin')::int + 1)), s) returning * into it;
   perform adventure.item_calc(it.id);
   select * into it from adventure.inventory where id = it.id;
   update adventure.characters set best_rarity = greatest(best_rarity, p_rarity) where user_id = u;
   perform adventure.mission(u, 'item', 1);
+  op := adventure.found(u, it, ch.name, coalesce(ch.job, 0), p_src);
   select count(*) into n from adventure.inventory i where i.user_id = u and not exists (select 1 from adventure.equipment e where e.item_id = i.id);
   if n > (c->'item'->>'bagMax')::int then
     g := adventure.sell_price(c, it);
     delete from adventure.inventory where id = it.id;
     update adventure.characters set gold = gold + g where user_id = u;
-    return adventure.item_json(it) || jsonb_build_object('sold', g);
+    return adventure.item_json(it) || op || jsonb_build_object('sold', g);
   end if;
-  return adventure.item_json(it);
+  return adventure.item_json(it) || op;
 end $$;
 
 -- ───────────────────────── 주간 시즌 ─────────────────────────
@@ -294,6 +359,7 @@ begin
       select q.id, 'level', row_number() over (order by level desc, xp desc, level_at, user_id), user_id, name, level, power, level from adventure.characters order by level desc, xp desc, level_at, user_id limit 100 on conflict do nothing;
     insert into adventure.leaderboard_snapshots
       select q.id, 'dungeon', row_number() over (order by floors desc, floors_at, user_id), user_id, name, level, power, floors from adventure.characters where floors > 0 order by floors desc, floors_at, user_id limit 100 on conflict do nothing;
+    perform adventure.season_more(q.id);
     update adventure.seasons set settled_at = t where id = q.id;
   end loop;
 end $$;
@@ -329,11 +395,13 @@ end $$;
 create or replace function adventure.duel(c jsonb, ch adventure.characters, m jsonb, out ms int, out hurt bigint) language plpgsql immutable as $$
 declare hit bigint; n int; foe bigint;
 begin
-  hit := greatest(1, ch.atk::bigint * ch.atk / (ch.atk + (m->>'def')::int) * (1000 + ch.crit * ((c->'hero'->>'critDmg')::int - 1000) / 1000) / 1000);
+  hit := greatest(1, ch.atk::bigint * ch.atk / (ch.atk + (m->>'def')::int) * (1000 + ch.crit * ((c->'hero'->>'critDmg')::int - 1000 + adventure.ex(ch.ext, 'cdmg')) / 1000) / 1000
+    * (1000 + adventure.ex(ch.ext, 'skd') / 4 + adventure.ex(ch.ext, 'aoe') / 4 + adventure.ex(ch.ext, 'dot') / 3 + adventure.ex(ch.ext, 'chain') / 9 + adventure.ex(ch.ext, 'exec') / 5 + case when ch.ext ? 'dbl' then 200 else 0 end) / 1000);
   n := ceil((m->>'hp')::numeric / hit);
   ms := (c->'hunt'->>'spawnMs')::int + n * 100000 / ch.aspd;
   foe := greatest(1, (m->>'atk')::bigint * (m->>'atk')::int / ((m->>'atk')::int + ch.def));
   hurt := foe * n * (m->>'spd')::int / ch.aspd * 100 / ch.hp;
+  if ch.ext <> '{}' then hurt := greatest(0, hurt * (1000 - adventure.ex(ch.ext, 'dr')) / 1000 * (1000 - adventure.ex(ch.ext, 'eva')) / 1000 - adventure.ex(ch.ext, 'regen') * ms / 10000); end if;
 end $$;
 -- 자동 사냥이 이 지역에서 고르는 몬스터(잡을 만한 것 가운데 레벨 높은 순)와 한 마리당 걸리는 시간(ms) · 버티는 효율(%)
 create or replace function adventure.hunt_plan(u uuid, out mobs int[], out ms int[], out eff int) language plpgsql stable as $$
@@ -358,7 +426,7 @@ drop function if exists adventure.hunt_settle(uuid);
 create or replace function adventure.hunt_settle(u uuid, claim jsonb default null) returns jsonb language plpgsql as $$
 declare c jsonb := adventure.cfg(); hc jsonb := c->'hunt'; h record; ch adventure.characters; p record; t timestamptz := adventure.clock();
   ids int[]; el bigint; raw bigint; off boolean; ms bigint; cyc bigint; full_n bigint; n int; i int; k bigint := 0; per bigint[]; xp bigint := 0; gold bigint := 0; m jsonb;
-  drops int := 0; ex numeric; items jsonb := '[]'; ups int; j int; rr int; w jsonb; cost bigint; got bigint;
+  drops int := 0; ex numeric; items jsonb := '[]'; ups int; j int; rr int; w jsonb; cost bigint; got bigint; got_mats jsonb;
 begin
   select * into h from adventure.hunting_state where user_id = u for update;
   select * into ch from adventure.characters where user_id = u;
@@ -393,6 +461,11 @@ begin
     m := c->'mobs'->ids[j];
     xp := xp + per[j] * (m->>'xp')::int; gold := gold + per[j] * (m->>'gold')::int;
   end loop;
+  if ch.level >= (c->'grow'->'open'->>'forge')::int then
+    ex := case when h.zone = adventure.bless(c, ch, adventure.game_day(t)) then 1 else 0 end;
+    xp := xp * (1000 + adventure.ex(ch.ext, 'xp') + ex * (c->'grow'->'bless'->>'pct')::int * 10) / 1000; gold := gold * (1000 + adventure.ex(ch.ext, 'gold') + ex * (c->'grow'->'bless'->>'pct')::int * 10) / 1000;
+    got_mats := adventure.hunt_mats(u, c, h.zone, k, ex::int);
+  end if;
   ex := k * (hc->>'dropPermyriad')::numeric / 10000;
   drops := floor(ex) + (random() < ex - floor(ex))::int;
   if off then drops := least(drops, (hc->>'offlineDropMax')::int); end if;
@@ -407,7 +480,7 @@ begin
     items := items || adventure.give_item(u, (m->>'zone')::int, (m->>'lv')::int, rr);
   end loop;
   perform adventure.mission(u, 'kill', least(k, 100000)::int);
-  return jsonb_build_object('kills', k, 'xp', xp, 'gold', gold, 'items', items, 'up', ups, 'sec', el / 1000, 'off', off);
+  return jsonb_build_object('kills', k, 'xp', xp, 'gold', gold, 'items', items, 'up', ups, 'sec', el / 1000, 'off', off) || case when got_mats is null then '{}' else jsonb_build_object('mats', got_mats) end;
 end $$;
 
 -- ───────────────────────── 던전: 같은 규칙으로 처음부터 다시 계산 (battle.js 와 한 줄씩 같다) ─────────────────────────
@@ -422,13 +495,17 @@ declare
   s_mp int[]; s_cd int[]; s_mul int[]; s_dur int[]; s_hits int[]; s_all int[]; s_heal int[]; s_stun int[]; way text; shield bigint := 0; ab bigint; rep int; haste int := (f->>'dodgeHaste')::int;
   cd int[] := '{0,0,0,0,0,0,0}'; guard int := 0; focus int := 0; gauge int := 0; t int := 0; w int := 0; pause int; ip int := 0; ic int := jsonb_array_length(inp); it int; iq int;
   mhp bigint[]; matk bigint[]; mdef int[]; mspd int[]; mboss boolean[]; mg int[]; mn int[]; mch int[]; mst int[]; cnt int; i int; k int; g int; v bigint; mul int; ws jsonb := fl->'waves'; targets int[];
+  x_ jsonb := coalesce(st->'x', '{}'); x_flow int := adventure.ex(x_, 'flow'); x_cdmg int := adventure.ex(x_, 'cdmg'); x_skd int := adventure.ex(x_, 'skd'); x_aoe int := adventure.ex(x_, 'aoe'); x_boss int := adventure.ex(x_, 'boss'); x_hunt int := adventure.ex(x_, 'hunt');
+  x_rage int := adventure.ex(x_, 'rage'); x_exec int := adventure.ex(x_, 'exec'); x_dot int := adventure.ex(x_, 'dot'); x_spread int := adventure.ex(x_, 'spread'); x_crmp int := adventure.ex(x_, 'crmp'); x_chain int := adventure.ex(x_, 'chain'); x_dr int := adventure.ex(x_, 'dr'); x_eva int := adventure.ex(x_, 'eva');
+  x_holy int := adventure.ex(x_, 'holy'); x_thorn int := adventure.ex(x_, 'thorn'); x_dbl int := adventure.ex(x_, 'dbl'); x_regen int := adventure.ex(x_, 'regen'); counter int := (f->>'counter')::int;
+  mmax bigint[]; mb int[]; mh int[]; nth int := 0; up int; crit_ boolean; miss boolean; back int; many int;
   hpmax bigint := (st->>'hp')::int; pot int[] := array[coalesce((st->'pot'->>0)::int, 0), coalesce((st->'pot'->>1)::int, 0)]; pcd int[] := '{0,0}'; ks jsonb := c->'jobs'->coalesce((st->>'job')::int, 0)->'skills';
 begin
   used := '{0,0}';
   way := coalesce(ks->2->>'way', '');
   for i in 1..7 loop
     s_hits[i] := (ks->(i-1)->>'hits')::int; s_all[i] := (ks->(i-1)->>'all')::int; s_heal[i] := (ks->(i-1)->>'heal')::int; s_stun[i] := (ks->(i-1)->>'stun')::int;
-    s_mp[i] := (ks->(i-1)->>'mp')::int * 10; s_cd[i] := (ks->(i-1)->>'cd')::int; s_dur[i] := (ks->(i-1)->>'dur')::int;
+    s_mp[i] := (ks->(i-1)->>'mp')::int * 10 * (1000 - x_flow) / 1000; s_cd[i] := (ks->(i-1)->>'cd')::int * (1000 - x_flow) / 1000; s_dur[i] := (ks->(i-1)->>'dur')::int;
     s_mul[i] := (ks->(i-1)->>'mul')::int + (ks->(i-1)->>'mulUp')::int * (coalesce(sk[i], 0) - 1);
   end loop;
   loop
@@ -437,7 +514,7 @@ begin
       cnt := jsonb_array_length(ws->w);
       select array_agg((m->>'hp')::bigint order by o), array_agg((m->>'atk')::bigint order by o), array_agg((m->>'def')::int order by o), array_agg((m->>'spd')::int order by o), array_agg(m ? 'boss' order by o)
         into mhp, matk, mdef, mspd, mboss from jsonb_array_elements(ws->w) with ordinality q(m, o);
-      mg := array_fill(0, array[cnt]); mn := mg; mch := mg; mst := mg; pause := gap;
+      mg := array_fill(0, array[cnt]); mn := mg; mch := mg; mst := mg; mb := mg; mh := mg; mmax := mhp; pause := gap;
     end if;
     t := t + 1;
     mp := least(mpmax, mp + regen);
@@ -456,7 +533,7 @@ begin
       k := case when iq between 1 and 4 then iq when iq between 7 and 9 then iq - 2 else 0 end; -- 5 · 6 은 물약, 7~9 는 나중에 배운 스킬
       if k > 0 and coalesce(sk[k], 0) > 0 and cd[k] = 0 and mp >= s_mp[k] then
         mp := mp - s_mp[k]; cd[k] := s_cd[k]; mul := s_mul[k];
-        if k = 3 then guard := s_dur[3]; shield := hpmax * mul / 1000;
+        if k = 3 then guard := s_dur[3]; shield := hpmax * mul / 1000; hp := least(hpmax, hp + hpmax * s_heal[3] / 1000);
         elsif k = 4 then focus := s_dur[4];
         else rep := s_hits[k]; end if;
       elsif iq in (5, 6) and pot[iq-4] > 0 and pcd[iq-4] = 0 then
@@ -465,7 +542,7 @@ begin
       end if;
       -- g = 1..rep: 스킬 (여러 번 치는 것은 그만큼) · g = rep + 1: 기본 공격
       for g in 1..rep + 1 loop
-        targets := '{}';
+        targets := '{}'; many := 1;
         if g <= rep then
           for i in 1..cnt loop if mhp[i] > 0 then targets := targets || i; exit when s_all[k] = 0; end if; end loop;
         else
@@ -477,16 +554,41 @@ begin
           if gauge >= 1000 then
             gauge := gauge - 1000;
             for i in 1..cnt loop if mhp[i] > 0 then targets := array[i]; exit; end if; end loop;
+            if x_dbl > 0 then nth := nth + 1; if nth % 4 = 0 then many := 2; end if; end if;
           end if;
         end if;
+        for shot in 1..many loop
+        if shot = 2 then -- 이어 쏘기: 그 순간 맨 앞에 서 있는 적에게
+          targets := '{}';
+          for i in 1..cnt loop if mhp[i] > 0 then targets := array[i]; exit; end if; end loop;
+        end if;
         foreach i in array targets loop
+          continue when mhp[i] <= 0; -- 연쇄 폭발에 먼저 쓰러졌다
           v := atk * atk / (atk + mdef[i]) * mul / 1000;
           x := x * 48271 % 2147483647; v := v * (900 + x % 201) / 1000;
           x := x * 48271 % 2147483647;
-          if x % 1000 < crit + (case when focus > 0 then s_mul[4] else 0 end) then v := v * crit_dmg / 1000; end if;
-          mhp[i] := greatest(0, mhp[i] - greatest(1, v));
+          crit_ := x % 1000 < crit + (case when focus > 0 then s_mul[4] else 0 end);
+          if crit_ then v := v * (crit_dmg + x_cdmg) / 1000; end if;
+          up := 0;
+          if g <= rep then up := x_skd + case when s_all[k] > 0 then x_aoe else 0 end; end if;
+          if mboss[i] then up := up + x_boss + least(20 * x_hunt, mh[i] * x_hunt); end if;
+          if hp * 2 < hpmax then up := up + x_rage; end if;
+          if mhp[i] * 10 < mmax[i] * 3 then up := up + x_exec; end if;
+          mh[i] := mh[i] + 1;
+          mhp[i] := greatest(0, mhp[i] - greatest(1, v * (1000 + up) / 1000));
+          if x_dot > 0 then if x_spread > 0 then mb := array_fill(30, array[cnt]); else mb[i] := 30; end if; end if;
+          if crit_ then mp := least(mpmax, mp + x_crmp); end if;
+          if mhp[i] = 0 and x_chain > 0 then
+            for q in 1..cnt loop if mhp[q] > 0 then mhp[q] := greatest(0, mhp[q] - greatest(1, atk * atk / (atk + mdef[q]) * x_chain / 1000)); end if; end loop;
+          end if;
+        end loop;
         end loop;
       end loop;
+      if t % 10 = 0 then
+        if x_dot > 0 then for i in 1..cnt loop if mb[i] > 0 and mhp[i] > 0 then mhp[i] := greatest(0, mhp[i] - greatest(1, atk * atk / (atk + mdef[i]) * x_dot / 1000)); end if; end loop; end if;
+        if x_regen > 0 then hp := least(hpmax, hp + hpmax * x_regen / 1000); end if;
+      end if;
+      if x_dot > 0 then for i in 1..cnt loop if mb[i] > 0 then mb[i] := mb[i] - 1; end if; end loop; end if;
       for i in 1..cnt loop
         continue when mhp[i] <= 0 or hp <= 0;
         if mst[i] > 0 then mst[i] := mst[i] - 1; continue; end if;
@@ -504,9 +606,13 @@ begin
         if mul > 0 then
           v := matk[i] * matk[i] / (matk[i] + df) * mul / 1000;
           x := x * 48271 % 2147483647; v := v * (900 + x % 201) / 1000;
+          v := v * (1000 - x_dr) / 1000; miss := false;
+          if x_eva > 0 and mul <= 1000 then x := x * 48271 % 2147483647; miss := x % 1000 < x_eva; end if;
           k := guard; -- 맞는 순간에 막고 있었나
-          if guard > 0 and way = 'dodge' then
-            if mul > 1000 then v := 0; else x := x * 48271 % 2147483647; if x % 1000 < s_mul[3] then v := 0; end if; end if;
+          if miss then v := 0;
+          elsif guard > 0 and way = 'dodge' then
+            if mul > 1000 then miss := true; else x := x * 48271 % 2147483647; miss := x % 1000 < s_mul[3]; end if;
+            if miss then v := 0; end if;
           elsif guard > 0 and way = 'barrier' then
             ab := least(shield, v); shield := shield - ab; v := v - ab;
             if shield = 0 then guard := 0; end if;
@@ -515,7 +621,9 @@ begin
             v := greatest(1, v);
           end if;
           hp := greatest(0, hp - v);
-          if mul > 1000 and k > 0 then mst[i] := stun_t; mp := least(mpmax, mp + parry); end if;
+          if mul > 1000 and k > 0 then mst[i] := stun_t; mp := least(mpmax, mp + parry); if hp > 0 then hp := least(hpmax, hp + hpmax * x_holy / 1000); end if; end if;
+          back := case when miss then 0 else x_thorn + case when k > 0 and way = 'counter' then counter else 0 end end;
+          if back > 0 and hp > 0 then mhp[i] := greatest(0, mhp[i] - greatest(1, atk * atk / (atk + mdef[i]) * back / 1000)); end if;
         end if;
       end loop;
       if hp <= 0 then result := 2; ticks := t; dealt := 1000 - ceil(mhp[1] * 1000.0 / (ws->w->0->>'hp')::bigint)::int; return; end if;
@@ -547,7 +655,7 @@ begin
   select * into r from adventure.raids where day = d;
   select * into h from adventure.raid_hits where day = d and user_id = u;
   return jsonb_build_object('boss', adventure.raid_boss(d), 'lv', coalesce(r.lv, 1), 'hp', coalesce(r.hp, adventure.raid_max(c, 1)), 'max', adventure.raid_max(c, coalesce(r.lv, 1)),
-    'pts', coalesce(h.pts, 0), 'left', (c->'raid'->>'tries')::int - coalesce(h.tries, 0), 'gift', adventure.raid_gift(c, u, d),
+    'pts', coalesce(h.pts, 0), 'record', (select max(lv) - 1 from adventure.raids), 'rank', adventure.raid_rank(c, u, d), 'left', (c->'raid'->>'tries')::int - coalesce(h.tries, 0), 'gift', adventure.raid_gift(c, u, d),
     'people', (select count(*) from adventure.raid_hits where day = d and pts > 0),
     'top', coalesce((select jsonb_agg(jsonb_build_object('id', f.public_id, 'name', q.name, 'level', q.level, 'pts', q.pts) order by q.pts desc, q.at) from (select x.user_id, x.pts, x.at, k.name, k.level from adventure.raid_hits x join adventure.characters k using (user_id) where x.day = d and x.pts > 0 order by x.pts desc, x.at limit 5) q join adventure.profiles f using (user_id)), '[]'));
 end $$;
@@ -572,11 +680,14 @@ end $$;
 
 -- ───────────────────────── 업적 ─────────────────────────
 create or replace function adventure.achieve(u uuid) returns jsonb language plpgsql as $$
-declare ch record; a jsonb; v bigint; got jsonb := '[]';
+declare ch record; a jsonb; v bigint; got jsonb := '[]'; c jsonb := adventure.cfg();
 begin
   select * into ch from adventure.characters where user_id = u;
-  for a in select * from jsonb_array_elements(adventure.cfg()->'achievements') loop
+  for a in select * from jsonb_array_elements(c->'achievements') loop
     v := case a->>'stat' when 'kills' then ch.kills when 'level' then ch.level when 'plus' then ch.best_plus when 'rarity' then ch.best_rarity when 'floors' then ch.floors else 0 end;
+    if v = 0 and ch.level >= (c->'grow'->'open'->>'forge')::int then
+      v := case a->>'stat' when 'codex' then (select count(*) from adventure.codex where user_id = u) when 'pets' then (select count(*) from adventure.pets where user_id = u) when 'tower' then (select best from adventure.tower_records where user_id = u) else 0 end;
+    end if;
     if v >= (a->>'n')::int then
       insert into adventure.reward_claims (user_id, claim) values (u, a->>'id') on conflict do nothing;
       if found then
@@ -596,7 +707,7 @@ create or replace function adventure.shop_price(c jsonb, lv int) returns bigint[
     (select (q->>'gold')::bigint g from jsonb_array_elements(c->'mobs') q where (q->>'lv')::int <= lv order by (q->>'lv')::int desc limit 1) m $$;
 
 create or replace function adventure.char_json(u uuid) returns jsonb language plpgsql stable as $$
-declare ch record; pr record; p record; h record; c jsonb := adventure.cfg(); q record; t timestamptz := adventure.clock(); d date;
+declare ch adventure.characters; pr record; p record; h record; c jsonb := adventure.cfg(); q record; t timestamptz := adventure.clock(); d date;
 begin
   select * into ch from adventure.characters where user_id = u;
   select * into pr from adventure.profiles where user_id = u;
@@ -611,22 +722,24 @@ begin
     'equip', coalesce((select jsonb_object_agg(e.slot, adventure.item_json(i)) from adventure.equipment e join adventure.inventory i on i.id = e.item_id where e.user_id = u), '{}'),
     'week', jsonb_build_object('xp', coalesce((select xp from adventure.season_scores where season_id = q.id and user_id = u), 0), 'open', t < q.e, 'ends', extract(epoch from case when t < q.e then q.e else q.s + interval '7 days' end)::bigint),
     'raid', jsonb_build_object('boss', adventure.raid_boss(d), 'gift', adventure.raid_gift(c, u, d), 'left', (c->'raid'->>'tries')::int - coalesce((select tries from adventure.raid_hits where day = d and user_id = u), 0)),
-    'missions', coalesce((select jsonb_object_agg(code, jsonb_build_array(progress, done_at is not null, claimed_at is not null)) from adventure.daily_missions where user_id = u and day = d), '{}'),
+    'missions', coalesce((select jsonb_object_agg(code, jsonb_build_array(progress, done_at is not null, claimed_at is not null)) from adventure.daily_missions where user_id = u and (day = d and code not like 'w\_%' or day = q.id and code like 'w\_%')), '{}'),
     'resetIn', extract(epoch from ((d + 1)::timestamp + interval '9 hours') at time zone 'Asia/Seoul' - t)::int,
     'dungeons', (select jsonb_agg(jsonb_build_object('best', coalesce(r.best_floor, 0), 'ticks', r.best_ticks, 'left', (c->'dungeon'->>'entriesPerDay')::int - case when r.day = d then r.used else 0 end) order by g)
       from generate_series(0, 4) g left join adventure.dungeon_records r on r.user_id = u and r.dungeon = g),
     'season', (select jsonb_build_object('id', s.season_id, 'rank', s.rank, 'xp', s.score) from adventure.leaderboard_snapshots s
-      where s.user_id = u and s.kind = 'weekly' and not exists (select 1 from adventure.reward_claims r where r.user_id = u and r.claim = 'season:' || s.season_id) order by s.season_id limit 1));
+      where s.user_id = u and s.kind = 'weekly' and not exists (select 1 from adventure.reward_claims r where r.user_id = u and r.claim = 'season:' || s.season_id) order by s.season_id limit 1), 'code', extract(epoch from pr.code_at)::bigint) || adventure.grow_json(c, ch, d, q.id);
 end $$;
 
 -- 가방 목록. diff = 지금 장비 대신 끼면 전투력이 얼마나 달라지나
 create or replace function adventure.bag_json(u uuid) returns jsonb language sql stable as $$
   with c as (select adventure.cfg() j), ch as (select * from adventure.characters where user_id = u),
+  fx as (select adventure.boost_base(c.j, k) x from c, adventure.characters k where k.user_id = u),
   eq as (select e.slot, i.atk, i.def, i.hp, i.crit, i.aspd from adventure.equipment e join adventure.inventory i on i.id = e.item_id where e.user_id = u),
   s as (select coalesce(sum(atk),0) a, coalesce(sum(def),0) d, coalesce(sum(hp),0) h, coalesce(sum(crit),0) cr, coalesce(sum(aspd),0) sp from eq)
   select coalesce(jsonb_agg(adventure.item_json(i) || jsonb_build_object('price', adventure.sell_price(c.j, i), 'diff', n.power - ch.power) order by i.id desc), '[]')
-  from adventure.inventory i cross join c cross join ch cross join s left join eq on eq.slot = i.slot
-  cross join lateral adventure.calc(c.j, ch.job, ch.level, ch.skills, s.a - coalesce(eq.atk,0) + i.atk, s.d - coalesce(eq.def,0) + i.def, s.h - coalesce(eq.hp,0) + i.hp, s.cr - coalesce(eq.crit,0) + i.crit, s.sp - coalesce(eq.aspd,0) + i.aspd) n
+  from adventure.inventory i cross join c cross join ch cross join s cross join fx left join eq on eq.slot = i.slot
+  cross join lateral adventure.calc(c.j, ch.job, ch.level, ch.skills, s.a - coalesce(eq.atk,0) + i.atk, s.d - coalesce(eq.def,0) + i.def, s.h - coalesce(eq.hp,0) + i.hp, s.cr - coalesce(eq.crit,0) + i.crit, s.sp - coalesce(eq.aspd,0) + i.aspd,
+    case when ch.level < (c.j->'grow'->'open'->>'forge')::int then '{}' else adventure.boost_cap(c.j, adventure.gear_ext(c.j, u, i.id, fx.x)) end) n
   where i.user_id = u and not exists (select 1 from adventure.equipment e where e.item_id = i.id) $$;
 
 -- 다른 사람에게 보여 줘도 되는 것만
@@ -667,7 +780,7 @@ begin
       from (select c.*, row_number() over (order by power desc, power_at, user_id) o from adventure.characters c order by power desc, power_at, user_id offset off limit 25) z join adventure.profiles f using (user_id);
     select count(*) + 1, min(power) into mine, up from adventure.characters c where c.power > me.power or (c.power = me.power and (c.power_at, c.user_id) < (me.power_at, u));
     select count(*) into total from adventure.characters;
-  else perform adventure.fail('bad_request');
+  else return adventure.rank_more(u, kind, off);
   end if;
   return jsonb_build_object('kind', kind, 'off', off, 'rows', coalesce(rows, '[]'), 'me', jsonb_build_object('rank', mine, 'score', score, 'total', total, 'next', up));
 end $$;
@@ -738,7 +851,7 @@ begin
   when 'sell' then
     select array_agg(distinct q::bigint) into ids from jsonb_array_elements_text(p->'ids') q;
     perform adventure.fail_if(ids is null or cardinality(ids) > 100, 'bad_request');
-    with gone as (delete from adventure.inventory i2 where i2.user_id = u and i2.id = any(ids) and not exists (select 1 from adventure.equipment e where e.item_id = i2.id) returning i2.*)
+    with gone as (delete from adventure.inventory i2 where i2.user_id = u and i2.id = any(ids) and not i2.locked and not exists (select 1 from adventure.equipment e where e.item_id = i2.id) returning i2.*)
       select coalesce(sum(adventure.sell_price(c, q)), 0), count(*) into g, n from gone q;
     perform adventure.fail_if(n = 0, 'no_item');
     update adventure.characters set gold = gold + g where user_id = u;
@@ -775,12 +888,19 @@ begin
     perform adventure.fail_if(it.plus >= (c->'item'->>'plusMax')::int, 'max');
     g := adventure.enhance_cost(c, it);
     perform adventure.fail_if(ch.gold < g, 'no_gold');
-    ok := random() * 100 < adventure.enhance_rate(c, it);
+    n := 0;
+    if coalesce((p->>'dust')::boolean, false) then -- 가루를 쓰면 성공 확률이 오른다
+      perform adventure.need(c, ch, 'forge');
+      perform adventure.pay(u, array[(it.plus + 1) * (c->'grow'->'dust'->>'base')::int, 0, 0, 0, 0], 0);
+      n := (c->'grow'->'dust'->>'pct')::int;
+    end if;
+    ok := random() * 100 < adventure.enhance_rate(c, it) + n;
     update adventure.characters set gold = gold - g, best_plus = greatest(best_plus, it.plus + ok::int) where user_id = u;
     update adventure.inventory set plus = plus + ok::int, fails = case when ok then 0 else fails + 1 end where id = it.id;
     perform adventure.item_calc(it.id);
     perform adventure.recalc(u);
     perform adventure.mission(u, 'enhance', 1);
+    perform adventure.tally(u, 'enh', 1); perform adventure.tally(u, 'enh_ok', ok::int); perform adventure.tally(u, 'gold_out', g);
     select * into it from adventure.inventory where id = it.id;
     return jsonb_build_object('ok', ok, 'cost', g, 'item', adventure.item_json(it), 'bag', adventure.bag_json(u));
 
@@ -809,9 +929,8 @@ begin
     update adventure.dungeon_records set used = used + 1 where user_id = u and dungeon = z;
     update adventure.battle_logs set status = 'abandoned', finished_at = t where user_id = u and status = 'open';
     insert into adventure.battle_logs (user_id, dungeon, floor, seed, stats, skills, started_at)
-      values (u, z, f, 1 + floor(random() * 2147483645), jsonb_build_object('atk', ch.atk, 'def', ch.def, 'hp', ch.hp, 'crit', ch.crit, 'aspd', ch.aspd, 'job', coalesce(ch.job, 0),
-        'pot', jsonb_build_array(least(ch.potions[1], (c->'shop'->>'perRun')::int), least(ch.potions[2], (c->'shop'->>'perRun')::int))), ch.skills, t) returning * into b;
-    perform adventure.mission(u, 'dungeon', 1);
+      values (u, z, f, 1 + floor(random() * 2147483645), adventure.run_stats(c, ch), ch.skills, t) returning * into b;
+    perform adventure.mission(u, 'dungeon', 1); perform adventure.tally(u, 'dun', 1);
     return jsonb_build_object('run', jsonb_build_object('id', b.id, 'seed', b.seed, 'stats', b.stats, 'skills', to_jsonb(b.skills), 'dungeon', z, 'floor', f));
 
   when 'raid_enter' then
@@ -822,8 +941,8 @@ begin
     perform adventure.fail_if(n = 0, 'no_entry');
     update adventure.battle_logs set status = 'abandoned', finished_at = t where user_id = u and status = 'open';
     insert into adventure.battle_logs (user_id, dungeon, floor, seed, stats, skills, started_at)
-      values (u, adventure.raid_boss(d), 0, 1 + floor(random() * 2147483645), jsonb_build_object('atk', ch.atk, 'def', ch.def, 'hp', ch.hp, 'crit', ch.crit, 'aspd', ch.aspd, 'job', coalesce(ch.job, 0),
-        'pot', jsonb_build_array(least(ch.potions[1], (c->'shop'->>'perRun')::int), least(ch.potions[2], (c->'shop'->>'perRun')::int))), ch.skills, t) returning * into b;
+      values (u, adventure.raid_boss(d), 0, 1 + floor(random() * 2147483645), adventure.run_stats(c, ch), ch.skills, t) returning * into b;
+    perform adventure.mission(u, 'raid', 1);
     return jsonb_build_object('run', jsonb_build_object('id', b.id, 'seed', b.seed, 'stats', b.stats, 'skills', to_jsonb(b.skills), 'dungeon', b.dungeon, 'floor', 0), 'field', adventure.raid_floor(c, d, b.stats));
 
   when 'raid_claim' then
@@ -835,13 +954,13 @@ begin
     update adventure.raid_hits h set claimed = least(q.lv - 1, (c->'raid'->>'giftMax')::int) from adventure.raids q where q.day = h.day and h.user_id = u and h.day >= d - 1 and h.pts > 0;
     x := n::bigint * (c->'raid'->>'xpKills')::int * (fl->>'xp')::int; g := n::bigint * (c->'raid'->>'goldKills')::int * (fl->>'gold')::int;
     z := adventure.gain(u, x, g);
-    for f in 1..i loop items := items || adventure.give_item(u, (fl->>'zone')::int, ch.level, greatest(1, adventure.pick_rarity(c->'drop'->'floor'))); end loop;
-    return jsonb_build_object('n', n, 'xp', x, 'gold', g, 'up', z, 'items', items, 'raid', adventure.raid_json(u));
+    for f in 1..i loop items := items || adventure.give_item(u, (fl->>'zone')::int, ch.level, greatest(1, adventure.pick_rarity(c->'drop'->'floor')), 'raid'); end loop;
+    return jsonb_build_object('n', n, 'xp', x, 'gold', g, 'up', z, 'items', items, 'raid', adventure.raid_json(u)) || adventure.gift_mats(u, c, ch, c->'grow'->'raid'->'mats', n);
 
   when 'finish' then
     select * into b from adventure.battle_logs where id = (p->>'run')::uuid and user_id = u for update;
     perform adventure.fail_if(b.id is null or b.status <> 'open', 'no_run');
-    fl := case when b.floor = 0 then adventure.raid_floor(c, adventure.game_day(b.started_at), b.stats) else c->'floors'->(b.dungeon * 10 + b.floor - 1) end;
+    fl := case when b.floor = 0 then adventure.raid_floor(c, adventure.game_day(b.started_at), b.stats) when b.dungeon = 10 then adventure.tower_floor(c, b.floor) else c->'floors'->(b.dungeon * 10 + b.floor - 1) end;
     perform adventure.fail_if(jsonb_typeof(p->'log') is distinct from 'array' or jsonb_array_length(p->'log') > 400, 'bad_request');
     select * into res from adventure.replay(c, fl, b.stats, b.skills, b.seed, p->'log');
     -- 마신 물약은 이기든 지든 나가든 줄어든다 (창을 닫아 버려진 판만 그대로)
@@ -863,10 +982,11 @@ begin
       n := res.dealt; i := r.lv; rr := r.hp;
       while n >= rr loop n := n - rr; i := i + 1; rr := adventure.raid_max(c, i); end loop;
       update adventure.raids set lv = i, hp = rr - n where day = r.day;
-      update adventure.raid_hits set pts = pts + res.dealt, at = t where day = r.day and user_id = u;
+      update adventure.raid_hits set pts = pts + res.dealt, dmg = dmg + (fl->'waves'->0->0->>'hp')::bigint * res.dealt / 1000, at = t where day = r.day and user_id = u;
       return jsonb_build_object('win', res.result = 1, 'result', res.result, 'ticks', res.ticks, 'dealt', res.dealt, 'broke', i - r.lv, 'raid', adventure.raid_json(u));
     end if;
     if res.result <> 1 then return jsonb_build_object('win', false, 'result', res.result, 'ticks', res.ticks); end if;
+    if b.dungeon = 10 then return adventure.tower_win(u, c, ch, b, fl, res.ticks); end if;
     select * into r from adventure.dungeon_records where user_id = u and dungeon = b.dungeon;
     first := b.floor > r.best_floor;
     update adventure.dungeon_records set clears = clears + 1, best_floor = greatest(best_floor, b.floor),
@@ -878,10 +998,15 @@ begin
       update adventure.characters set floors = (select sum(best_floor) from adventure.dungeon_records where user_id = u), floors_at = t where user_id = u;
     end if;
     n := adventure.gain(u, x, g);
+    perform adventure.mission(u, 'win', 1); perform adventure.tally(u, 'win', 1);
+    if ch.level >= (c->'grow'->'open'->>'forge')::int then
+      if b.floor = 10 then perform adventure.mission(u, 'boss', 1); end if;
+      return jsonb_build_object('win', true, 'result', 1, 'ticks', res.ticks, 'first', first, 'xp', x, 'gold', g, 'up', n) || adventure.floor_loot(u, c, ch, b, fl, first);
+    end if;
     if first or random() * 100 < (c->'dungeon'->>'repeatDropPct')::int then
       rr := adventure.pick_rarity(c->'drop'->(case when b.floor = 10 then 'boss' else 'floor' end));
       if first and b.floor = 10 then rr := greatest(rr, (c->'drop'->'firstBossMin'->>b.dungeon)::int); end if;
-      items := items || adventure.give_item(u, b.dungeon, (fl->>'lv')::int, rr);
+      items := items || adventure.give_item(u, b.dungeon, (fl->>'lv')::int, rr, case when b.floor = 10 then 'boss' else 'floor' end);
     end if;
     if b.floor = 10 then perform adventure.mission(u, 'boss', 1); end if;
     return jsonb_build_object('win', true, 'result', 1, 'ticks', res.ticks, 'first', first, 'xp', x, 'gold', g, 'up', n, 'items', items);
@@ -889,6 +1014,7 @@ begin
   when 'mission' then
     select q into m from jsonb_array_elements(c->'missions') q where q->>'id' = p->>'id';
     perform adventure.fail_if(m is null, 'bad_request');
+    if m ? 'week' then d := (adventure.season_of(t)).id; end if;
     -- 완료(done_at)와 수령(claimed_at)은 따로. 받을 때 조건부로 한 번만 바뀐다
     update adventure.daily_missions set claimed_at = t where user_id = u and day = d and code = p->>'id' and done_at is not null and claimed_at is null;
     get diagnostics n = row_count;
@@ -896,9 +1022,13 @@ begin
     select q into fl from jsonb_array_elements(c->'mobs') with ordinality w(q, o) where (q->>'lv')::int <= ch.level order by (q->>'lv')::int desc limit 1;
     x := (m->>'xpKills')::int * (fl->>'xp')::int; g := (m->>'goldKills')::int * (fl->>'gold')::int;
     n := adventure.gain(u, x, g);
-    if m ? 'box' then items := items || adventure.give_item(u, (fl->>'zone')::int, ch.level, greatest(1, adventure.pick_rarity(c->'drop'->'floor')));
-    else perform adventure.mission(u, 'all', 1); end if;
-    return jsonb_build_object('xp', x, 'gold', g, 'up', n, 'items', items);
+    if m ? 'box' then items := items || adventure.give_item(u, (fl->>'zone')::int, ch.level, greatest(1, adventure.pick_rarity(c->'drop'->'floor')), 'box');
+    end if;
+    if m->>'type' in ('all', 'wall') then null;
+    elsif m ? 'week' then perform adventure.mission(u, 'wall', 1);
+    elsif not m ? 'min' then perform adventure.mission(u, 'all', 1); end if;
+    if (m->>'box')::int = 2 then items := items || adventure.give_item(u, (fl->>'zone')::int, ch.level, greatest(2, adventure.pick_rarity(c->'drop'->'boss')), 'box'); end if;
+    return jsonb_build_object('xp', x, 'gold', g, 'up', n, 'items', items) || case when m ? 'mats' then adventure.gift_mats(u, c, ch, m->'mats', 1) else '{}' end;
 
   when 'season' then
     select * into r from adventure.leaderboard_snapshots where user_id = u and kind = 'weekly' and season_id = (p->>'id')::date;
@@ -930,7 +1060,7 @@ begin
       update adventure.characters set name = s, renamed_at = t where user_id = u;
     exception when unique_violation then perform adventure.fail('name_taken'); end;
     return '{}';
-  else perform adventure.fail('bad_request');
+  else return adventure.act2(u, action, p, c, ch, d, t);
   end case;
   return '{}';
 end $$;
@@ -938,10 +1068,13 @@ end $$;
 -- ───────────────────────── 하나뿐인 문 ─────────────────────────
 create or replace function public.adv_call(action text, req uuid default null, payload jsonb default '{}') returns jsonb
 language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
-declare u uuid := auth.uid(); anon boolean := coalesce((auth.jwt()->>'is_anonymous')::boolean, false); t timestamptz := adventure.clock(); r jsonb; hunt jsonb; n int; c jsonb := adventure.cfg(); born boolean := false; code text; mn timestamptz;
+declare au uuid := auth.uid(); u uuid := auth.uid(); fresh text; seen timestamptz; anon boolean := coalesce((auth.jwt()->>'is_anonymous')::boolean, false); t timestamptz := adventure.clock(); r jsonb; hunt jsonb; n int; c jsonb := adventure.cfg(); born boolean := false; code text; mn timestamptz;
 begin
   if u is null then return '{"ok":false,"error":"auth"}'; end if;
   if pg_column_size(payload) > 20000 then return '{"ok":false,"error":"bad_request"}'; end if;
+  -- 복구 코드로 이어진 기기는 원래 캐릭터를 쓴다
+  select l.user_id into u from adventure.links l where l.auth_id = au;
+  u := coalesce(u, au);
   insert into adventure.profiles (user_id, is_anonymous) values (u, anon) on conflict do nothing;
   -- 한 사람의 요청은 한 줄로 세운다: 동시에 두 번 눌러도 차례대로 처리된다
   perform 1 from adventure.profiles where user_id = u for update;
@@ -955,6 +1088,9 @@ begin
     if action = 'rank' then return jsonb_build_object('ok', true, 'data', adventure.rank_json(u, payload->>'kind', (payload->>'off')::int)); end if;
     if action = 'peek' then return jsonb_build_object('ok', true, 'data', adventure.peek((payload->>'id')::uuid)); end if;
     if action = 'raid' then return jsonb_build_object('ok', true, 'data', adventure.raid_json(u)); end if;
+    if action = 'hall' then return jsonb_build_object('ok', true, 'data', adventure.hall_json()); end if;
+    if action = 'codex' then return jsonb_build_object('ok', true, 'data', adventure.codex_json(u)); end if;
+    if action = 'recover' then return adventure.recover(au, u, payload, t); end if;
     if action = 'town' then return jsonb_build_object('ok', true, 'data', adventure.town(u, payload)); end if;
     if req is null then return '{"ok":false,"error":"bad_request"}'; end if;
     select response into r from adventure.request_log where user_id = u and request_id = req;
@@ -974,21 +1110,25 @@ begin
       insert into adventure.equipment values (u, 0, n);
       perform adventure.recalc(u);
       born := true;
+      fresh := adventure.new_code(u);
     end if;
+    select last_seen into seen from adventure.profiles where user_id = u;
     update adventure.profiles set last_seen = t, is_anonymous = anon where user_id = u;
+    perform adventure.visit(u, action, seen, t);
     hunt := adventure.hunt_settle(u, case when jsonb_typeof(payload->'hunted') = 'object' then payload->'hunted' end);
-    r := case when action = 'boot' then jsonb_build_object('bag', adventure.bag_json(u), 'born', born) else adventure.act(u, action, payload) end;
+    if action = 'code_new' then fresh := adventure.new_code(u, au); end if;
+    r := case when action = 'code_new' then '{}' when action = 'boot' then jsonb_build_object('bag', adventure.bag_json(u), 'born', born) else adventure.act(u, action, payload) end;
     if jsonb_array_length(hunt->'items') > 0 and not r ? 'bag' then r := r || jsonb_build_object('bag', adventure.bag_json(u)); end if;
     if r ? 'items' and not r ? 'bag' then r := r || jsonb_build_object('bag', adventure.bag_json(u)); end if;
     r := jsonb_build_object('ok', true, 'data', r, 'hunt', hunt, 'got', adventure.achieve(u));
     r := r || jsonb_build_object('me', adventure.char_json(u), 'now', extract(epoch from t)::bigint);
-    insert into adventure.request_log (user_id, request_id, response, at) values (u, req, r, t);
+    insert into adventure.request_log (user_id, request_id, response, at) values (u, req, r, t); -- 복구 코드는 기록에 남기지 않는다
     if random() < 0.05 then
       delete from adventure.request_log where user_id = u and at < t - interval '1 hour';
       delete from adventure.battle_logs where user_id = u and started_at < t - interval '14 days';
-      delete from adventure.daily_missions where user_id = u and day < adventure.game_day(t) - 7;
+      delete from adventure.daily_missions where user_id = u and day < adventure.game_day(t) - 8;
     end if;
-    return r;
+    return case when fresh is null then r else jsonb_set(r, '{data,code}', to_jsonb(fresh)) end;
   exception
     when sqlstate 'P0999' then return jsonb_build_object('ok', false, 'error', sqlerrm);
     when invalid_text_representation or numeric_value_out_of_range or datetime_field_overflow or invalid_datetime_format or invalid_parameter_value or cannot_coerce then return '{"ok":false,"error":"bad_request"}';

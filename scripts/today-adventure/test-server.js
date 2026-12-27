@@ -85,7 +85,7 @@ const play = (run) => { const b = new Battle(B, run, B.floors[run.dungeon * 10 +
   for (let i = 0; i < 160; i++) {
     const fl = i % 50, lv = Math.max(1, B.floors[fl].lv + Math.floor(Math.random() * 12) - 5), q = 0.25 + Math.random() * 0.75;
     const run = { seed: 1 + Math.floor(Math.random() * 2147483645), dungeon: Math.floor(fl / 10), floor: (fl % 10) + 1, skills: [0, 1, 2, 3, 4, 5, 6].map(() => Math.floor(Math.random() * 11)),
-      stats: { atk: Math.floor((10 + lv * 6) * q), def: Math.floor((5 + lv * 4) * q), hp: Math.floor((100 + lv * 38) * q), crit: Math.floor(Math.random() * 600), aspd: 100 + Math.floor(Math.random() * 100), pot: [i % 4, i % 3], job: (i >> 1) % 3 } };
+      stats: { atk: Math.floor((10 + lv * 6) * q), def: Math.floor((5 + lv * 4) * q), hp: Math.floor((100 + lv * 38) * q), crit: Math.floor(Math.random() * 600), aspd: 100 + Math.floor(Math.random() * 100), pot: [i % 4, i % 3], job: (i >> 1) % 5 } };
     const g = play(run);
     const out = (await db.query("select * from adventure.replay(adventure.cfg(), $1, $2, $3, $4, $5)", [B.floors[fl], run.stats, run.skills, run.seed, JSON.stringify(g.log)])).rows[0];
     n++; if (g.over === 1) wins++;
@@ -97,8 +97,8 @@ const play = (run) => { const b = new Battle(B, run, B.floors[run.dungeon * 10 +
   // ── 직업
   { const m = await newUser(); let q = await call(m, "boot"); const at = q.me;
     check("처음에는 직업이 비어 있음", at.job === null, at.job);
-    for (const bad of [{ job: 3 }, { job: -1 }, {}, { job: "x" }]) check("없는 직업은 거절 " + JSON.stringify(bad), !(await call(m, "job", bad)).ok);
-    for (const j of [1, 2, 0]) {
+    for (const bad of [{ job: 5 }, { job: -1 }, {}, { job: "x" }]) check("없는 직업은 거절 " + JSON.stringify(bad), !(await call(m, "job", bad)).ok);
+    for (const j of [1, 2, 3, 4, 0]) {
       q = await call(m, "job", { job: j }); const s = B.jobs[j].stat, w = q.me.equip[0], base = (k) => B.hero.base[k] + Object.values(q.me.equip).reduce((a, e) => a + (e[k] || 0), 0);
       check(`${B.jobs[j].name}: 능력치 = 설정값`, q.ok && q.me.job === j && ["atk", "def", "hp", "aspd"].every((k) => q.me[k] === Math.floor((base(k) * s[k]) / 100)) && q.me.crit === base("crit") + B.jobs[j].crit && !!w, [j, q.me]);
       await db.query("select adventure.give_item($1, 0, 5, 2)", [m]); const it = (await call(m, "bag")).data.bag[0], had = q.me.power, z = await call(m, "equip", { id: it.id });

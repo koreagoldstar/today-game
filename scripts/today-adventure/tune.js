@@ -29,16 +29,34 @@ function rate(h, floor, auto = true, n = 40) {
   }
   return [w / n, w ? t / w / 10 : 0];
 }
+if (process.argv.includes("--traits")) {
+  // 레벨 L 에 찍을 수 있는 점수를 한 갈래에 몰아 쓴 사람이, 같은 장비로 (자기 레벨 ± 조금) 보스를 상대로 이기는 비율과 피해 속도
+  const g = B.grow, add = (x, k, v) => (x[k] = Math.min(g.cap[k] || 1e9, (x[k] || 0) + v));
+  const spec = (L, j, b) => { let p = Math.floor((L - 10) / 2); const x = {}; for (const br of b < 0 ? [] : [b, (b + 1) % 3, (b + 2) % 3]) { const t = g.trait.jobs[j][br]; let used = 0; for (let i = 0; i < 3; i++) { const n = Math.min(5, p); if (n) add(x, t.nodes[i][0], n * t.nodes[i][1]); p -= n; used += n; if (i === 1 && used >= 10 && p > 0) { add(x, t.key[0], t.key[1]); p--; } } } return x; };
+  for (const L of [20, 32, 44, 56]) for (let j = 0; j < B.jobs.length; j++) {
+    const row = [-1, 0, 1, 2].map((b) => {
+      const h = hero(Math.min(50, L), 8, 160, j), x = spec(L, j, b), s = h.stats;
+      s.atk = Math.floor((s.atk * (1000 + (x.atkp || 0))) / 1000); s.def = Math.floor((s.def * (1000 + (x.defp || 0))) / 1000); s.hp = Math.floor((s.hp * (1000 + (x.hpp || 0))) / 1000); s.crit = Math.min(600, s.crit + (x.crit || 0)); s.aspd = Math.min(200, s.aspd + Math.floor(((x.aspd || 0) * B.jobs[j].stat.aspd) / 100)); s.x = x;
+      let w = 0, n = 0; // 얼마나 센 적까지 이기나: 보스 힘을 조금씩 올려 반쯤 지는 자리
+      const at = (k) => { const m = B.floors[Math.min(49, L - 1)], f = { waves: m.waves.map((q) => q.map((o) => ({ ...o, hp: Math.floor(o.hp * k), atk: Math.floor(o.atk * k) }))) }; return rate(h, f, true, 24)[0]; };
+      let lo = 0.3, hi = 8; for (let i = 0; i < 7; i++) { const k = (lo + hi) / 2; at(k) >= 0.5 ? (lo = k) : (hi = k); }
+      return lo.toFixed(2);
+    });
+    console.log(`Lv${L} ${B.jobs[j].name}`.padEnd(12), "특성 없음", row[0], " · ", g.trait.jobs[j].map((t, b) => `${t.name} ${row[b + 1]}`).join(" · "));
+  }
+  process.exit();
+}
 if (process.argv.includes("--jobs")) {
   // 같은 레벨 · 같은 장비로 층마다 이기는 비율과 걸린 시간, 한 마리 잡는 시간
-  const sum = [0, 0, 0], hunt = [0, 0, 0];
+  // --traits: 레벨만큼 특성을 찍은 다섯 직업 × 세 갈래를 무한의 탑에서도 견준다
+  const J5 = B.jobs.map((_, j) => j), sum = J5.map(() => 0), hunt = J5.map(() => 0);
   for (const f of B.floors.filter((_, i) => i % 3 === 0 || i % 10 === 9)) {
     // 전사가 반쯤 이기는 자리를 찾아 견준다
     let L = Math.max(1, f.lv - 9), g = 0;
     const mk = (j) => hero(L, g, 125, j);
     while (L < 50 && rate(mk(0), f, true, 30)[0] < 0.5) (g < 10 && g < L / 5 ? g++ : L++);
-    const w = [0, 1, 2].map((j) => rate(mk(j), f, true, 80)), m = B.mobs[f.d * 4 + 1];
-    const kill = [0, 1, 2].map((j) => { const s = mk(j).stats, hit = ((s.atk * s.atk) / (s.atk + m.def)) * (1 + (s.crit * 0.7) / 1000); return (Math.ceil(m.hp / hit) * 100) / s.aspd; });
+    const w = J5.map((j) => rate(mk(j), f, true, 80)), m = B.mobs[f.d * 4 + 1];
+    const kill = J5.map((j) => { const s = mk(j).stats, hit = ((s.atk * s.atk) / (s.atk + m.def)) * (1 + (s.crit * 0.7) / 1000); return (Math.ceil(m.hp / hit) * 100) / s.aspd; });
     w.forEach((q, j) => { sum[j] += q[0]; hunt[j] += kill[j] / kill[0]; });
     console.log(`${f.d + 1}-${f.f}`.padEnd(5), `Lv${L}+${g}`, w.map((q, j) => `${B.jobs[j].name} ${(q[0] * 100).toFixed(0)}% ${q[1].toFixed(0)}초 (전투력 ${mk(j).power})`).join(" · "));
   }

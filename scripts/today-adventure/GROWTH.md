@@ -1,0 +1,44 @@
+# 오늘의 모험가 — 레벨 11부터의 긴 성장 (분석 · 점검 계획 · 이전 · 백업)
+
+## 1. 지금 구조와 지켜야 할 것
+- 화면은 정적 파일(Phaser), 서버는 Supabase 함수 `public.adv_call` 하나. 표는 `adventure` 안에 있고 RLS 가 켜져 있어 브라우저는 직접 쓸 수 없다.
+- 보상 · 전투 결과는 서버가 다시 계산한다. `battle.js` 와 SQL `adventure.replay` 는 늘 같이 고친다.
+- 요청마다 번호(uuid)가 있어 같은 요청을 다시 보내도 한 번만 처리된다.
+- **레벨 10 이하는 능력 · 받는 정보 · 화면이 예전 그대로다.** 문턱은 `balance.js` 의 `grow.open`.
+
+## 2. 더한 것
+| 부분 | 어디 |
+|---|---|
+| 성기사 · 무투가 | `balance.js` jobs 3 · 4, `spells.js`, `assets/hero-*3*` · `*4*` |
+| 복구 코드 (서버에는 지문만, 시도 횟수 제한) | `grow.sql` new_code · recover, `links` · `recover_tries` |
+| 옵션 · 세트 · 보스 전용 장비 · 분해 · 잠금 · 초월 · 도감 · 명예의 전당 | `grow.sql` boost · act, `codex` · `firsts` |
+| 특성 · 펫 · 연구 · 무한의 탑 · 주간 퀘스트 · 새 순위 | `grow.sql`, `pets` · `tower_records` |
+| 운영자 통계 (이름 없는 합계) | `public.adv_stats` → `api/monitor.js` → 모니터실 |
+| 주마다 캐릭터 사본 (네 주치) | `adventure.backups`, `snapshot` · `restore` |
+
+확률과 값은 모두 `balance.js` 의 `grow` 에 있고, 화면의 확률 표도 같은 값을 읽는다.
+
+## 3. 점검 (고친 뒤 모두 돌린다)
+| 명령 | 보는 것 |
+|---|---|
+| `node scripts/today-adventure/test-server.js` | 예전 규칙 전부 · 화면 계산 = 서버 계산 |
+| `node scripts/today-adventure/test-grow.js` | 새 성장 · 잠금 · 중복 · 확률 · 복구 · 사본 |
+| `node scripts/today-adventure/test-upgrade.js` | 운영 중인 옛 서버(0717ec2)에 새 SQL 을 두 번 올려도 기존 캐릭터가 그대로 |
+| `node scripts/test-today-adventure.js` | 예전 화면 전부 + 새 직업 (이름을 주면 그것만) |
+| `node scripts/test-today-adventure-grow.js` | 새 화면 전부 (휴대폰 · 태블릿 · PC) |
+| `node scripts/test-monitor.js` | 모니터실 |
+
+화면 점검에는 `dev-server.js`(3457)와 파일 서버(3456)가 켜져 있어야 한다.
+
+## 4. 운영 서버에 올리는 순서
+1. 사본: Supabase 에서 `profiles · characters · inventory · equipment · dungeon_records` 를 `adventure_backup_<날짜>` 스키마로 `create table as` 복사.
+2. `schema.sql` → `grow.sql` → `build-sql.js` 가 만드는 `config.sql` 을 **한 트랜잭션**으로. 하나라도 틀리면 전부 취소된다.
+3. 올리기 전후의 사람 수 · 레벨 합 · 골드 합 · 장비 수를 비교한다.
+4. 바로 화면을 배포한다. 그 사이 레벨 11 이상인 사람은 새로고침해야 던전 결과가 맞는다.
+
+표와 칸은 더하기만 한다. 지우는 것은 직업 · 등급 범위 제한(더 넓게 다시 만듦)과 새 모양으로 바뀌는 함수뿐이다.
+
+## 5. 되돌리기
+- 화면: 이전 Vercel 배포로 돌린다.
+- 서버: 이전 커밋의 `schema.sql` 과 `config.sql` 을 다시 올린다. 새 표와 칸은 남아 있어도 된다. **성기사 · 무투가를 고른 사람과 신화(등급 5) 장비가 생긴 뒤에는 옛 화면이 그 값을 모르므로, 되돌리기보다 고쳐서 다시 올린다.**
+- 한 사람: `select adventure.restore(user_id, week);`

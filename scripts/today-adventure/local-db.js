@@ -11,11 +11,11 @@ create function auth.jwt() returns jsonb language sql stable as $$ select coales
 create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt()->>'sub')::uuid $$;
 grant usage on schema auth, public to anon, authenticated;`;
 
-async function open() {
+const now = () => ["schema.sql", "grow.sql"].map((f) => fs.readFileSync(path.join(__dirname, f), "utf8")).concat(require("./build-sql.js"));
+async function open(sqls = now()) {
   const db = new PGlite();
   await db.exec(SHIM);
-  await db.exec(fs.readFileSync(path.join(__dirname, "schema.sql"), "utf8"));
-  await db.exec(require("./build-sql.js"));
+  for (const q of sqls) await db.exec(q);
   /** 시계 옮기기 (점검용): 실제 서버에는 없다 */
   const setClock = (offsetSec) =>
     db.exec(`create or replace function adventure.clock() returns timestamptz language sql volatile as $$ select clock_timestamp() + interval '${offsetSec} seconds' $$`);
@@ -32,4 +32,4 @@ async function open() {
     });
   return { db, call, newUser, setClock };
 }
-module.exports = { open };
+module.exports = { open, now };

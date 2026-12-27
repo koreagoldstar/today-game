@@ -11,8 +11,9 @@
   const font = "Jua, sans-serif";
   const { sin, cos, abs, min, max, hypot, atan2, PI, random, floor, round } = Math;
   const rnd = (a, b) => a + random() * (b - a);
-  const N = { idle: 6, walk: 8, run: 8, atk: 6, skill: 8, hit: 2, die: 6, win: 6, level: 6, shoot: 6, cast: 6 };
-  const SWING = ["atk", "shoot", "cast"], BIG = ["skill", "shoot", "cast"]; // 직업마다 다른 공격 · 스킬 동작
+  const N = { idle: 6, walk: 8, run: 8, atk: 6, skill: 8, hit: 2, die: 6, win: 6, level: 6, shoot: 6, cast: 6, punch: 6, kick: 8 };
+  const SWING = ["atk", "shoot", "cast", "atk", "punch"], BIG = ["skill", "shoot", "cast", "skill", "kick"], GLOW = [0xffffff, 0xffffff, 0xffffff, 0xffe08a, 0x7fd0ff]; // 직업마다 다른 공격 · 스킬 동작
+  const CALM = ["breeze", "moon", "angel", "heaven"]; // 두 손을 모으는 스킬
   const MN = { idle: 6, walk: 8, atk: 7, hit: 2, die: 6 };
   // 종마다 다른 움직임: 걷는 속도 · 때리는 거리 · 몸 높이 · 맞으면 튀는 것
   const KIND = {
@@ -92,7 +93,7 @@
       this.shadow.setPosition(X, Y).setScale(this.sh * max(0.45, 1 - this.z / 500));
       if (this.flash > 0 && (this.flash -= dt) <= 0) this.im.clearTint();
     }
-    hit() { this.flash = 0.08; this.im.setTintFill(0xffffff); if (!["atk", "shoot", "cast", "skill"].includes(this.anim) || !this.busy) this.play("hit", 0.22); }
+    hit() { this.flash = 0.08; this.im.setTintFill(0xffffff); if (!["atk", "shoot", "cast", "skill", "punch", "kick"].includes(this.anim) || !this.busy) this.play("hit", 0.22); }
     get sx() { return this.x * PX; }
     get sy() { return -this.y * PX * this.sc.se - this.z; }
     show(v) { this.im.setVisible(v); this.shadow.setVisible(v); return this; }
@@ -346,6 +347,29 @@
       if (!this.hero) { this.hero = new Actor(this, key, a.frames, N, 0.72); Object.assign(this.hero, (this.place === "town" ? this.near(rnd(-2.2, 2.2), -4.4) : this.near(0, -2.6))); this.hero.play("idle", 1.1, true); this.snap = true; }
       else { this.hero.skin(key, a.frames); this.em.spark.explode(18, this.hero.sx, this.hero.sy - 70); }
     }
+    /** 대표 펫: 모험가 뒤를 따라다닌다 (보여 주기만) */
+    async setPet(art, evo = 0) {
+      await this.ready;
+      const k = art ? art + evo : "";
+      if (this.petKey === k) return;
+      this.petKey = k;
+      const s = art && (await SPR.sheet(art).catch(() => null));
+      if (this.petKey !== k) return;
+      if (this.pet) { this.pet.destroy(); this.pet = null; }
+      if (!s) return;
+      if (!this.textures.exists("w-" + art)) this.addAtlas("w-" + art, s.img, s.frames);
+      const z = [0.5, 0.6, 0.7][evo];
+      this.pet = Object.assign(new Actor(this, "w-" + art, s.frames, MN, KIND[art].sh * z), { K: KIND[art] });
+      this.pet.im.setScale(z);
+      this.pet.play("idle", 1.1, true);
+    }
+    stepPet(dt) {
+      const p = this.pet, H = this.hero, d = hypot(H.x - p.x, H.y - p.y);
+      if (d > 5) { const q = this.near(H.x - 0.7, H.y + 0.3); p.x = q.x; p.y = q.y; p.path = []; }
+      else if (d > 1.15) { p.path = [{ x: H.x, y: H.y }]; this.walk(p, dt, 1 + d * 1.9); }
+      else { p.path = []; p.play("idle", 1.1, true); }
+      p.tick(dt);
+    }
     async mob(id, x, y) {
       const art = (id >= B.bossId ? B.bosses[id - B.bossId] : B.mobs[id]).art, key = "w-" + art, s = await SPR.sheet(art);
       if (!this.textures.exists(key)) this.addAtlas(key, s.img, s.frames);
@@ -376,8 +400,14 @@
       const many = SP.at[by] && SP.at[by][1] ? 30 : 0; // 여러 번 치는 스킬은 숫자를 흩뿌린다
       this.number(x + rnd(-many, many), y - m.K.h * 0.55 - rnd(0, many), crit ? v + "!" : v, crit ? "#ffd84a" : "#ffffff", big ? 40 : crit ? 34 : 25);
       if (SP.at[by]) return; // 효과는 spells.js 가 그린다
-      if (this.job) this.boom(x, y, big ? 1.2 * this.big : crit ? 0.7 : 0.4); else if (by !== "spin") this.swoosh(x, y, big, crit);
+      if (big && this.job > 2) this.light(x, m.sy);
+      if (this.range || this.job === 4) this.boom(x, y, big ? 1.2 * this.big : crit ? 0.7 : 0.4); else if (by !== "spin") this.swoosh(x, y, big, crit);
       if (big || crit) this.cameras.main.shake(130, big ? 0.008 : 0.003);
+    }
+    /** 성기사 · 무투가의 센 한 방: 땅에서 솟는 빛 */
+    light(x, y) {
+      const b = this.add.image(x, y + 14, "fx-beam").setOrigin(0.5, 1).setDepth(6080).setTint(GLOW[this.job]).setBlendMode("ADD").setScale(0.4 / FX, 0.7 / FX);
+      this.tweens.add({ targets: b, scaleX: 1.6 / FX, alpha: 0, duration: 420, onComplete: () => b.destroy() });
     }
     swoosh(x, y, big, crit) {
       const f = this.fx.slash, s = (big ? 1.25 * this.big : crit ? 0.85 : 0.62) / FX, r = this.hero.flip ? -1 : 1;
@@ -400,11 +430,11 @@
       for (let i = 0; i < n; i++) { const x = x1 + (i ? rnd(-46, 46) : 0), y = y1 + (i ? rnd(-6, 26) : 0); fly(x - 90, y - 330, x, y, i * 45, i ? () => this.em.puff.explode(2, x, y) : land); }
     }
     /** 맞히기: 전사는 바로, 궁수 · 마법사는 날아가서 닿을 때 */
-    reach_(m, by, done) { if (this.job) this.launch(m, by, done); else done(); }
+    reach_(m, by, done) { if (this.range) this.launch(m, by, done); else done(); }
     ring_() {
       const r = this.fx.ring, H = this.hero, k = this.big;
       this.tweens.killTweensOf(r);
-      r.setPosition(H.sx, H.sy - 44).setScale(0.4 / FX, 0.26 / FX).setAngle(0).setAlpha(1).setVisible(true);
+      r.setTint(GLOW[this.job]).setPosition(H.sx, H.sy - 44).setScale(0.4 / FX, 0.26 / FX).setAngle(0).setAlpha(1).setVisible(true);
       this.tweens.add({ targets: r, scaleX: (2.9 * k) / FX, scaleY: (1.9 * k) / FX, alpha: 0, duration: 480, onComplete: () => r.setVisible(false) });
     }
     boom(x, y, s) {
@@ -575,19 +605,20 @@
       }
       if (H.y > GATE && abs(H.x) < 2) { H.y = GATE - 0.6; H.path = []; this.keys = {}; this.api.emit("gate"); }
     }
+    pace() { return 3.5 * (1 + this.ex("move") / 1000); }
     /** 방향키 · 누른 곳으로 걷기 (마을 · 사냥터 공통). 직접 움직이는 중이면 true */
     steer(dt) {
       const H = this.hero, k = this.keys, dx = (k.r ? 1 : 0) - (k.l ? 1 : 0), dy = (k.u ? 1 : 0) - (k.d ? 1 : 0);
       if (dx || dy) {
         this.manual = 1.6; this.target = null; H.path = [];
-        const n = hypot(dx, dy), v = 3.5 * dt, vx = (dx / n) * v, vy = ((dy / n) * v) / this.se;
+        const n = hypot(dx, dy), v = this.pace() * dt, vx = (dx / n) * v, vy = ((dy / n) * v) / this.se;
         if (this.open(H.x + vx, H.y)) H.x += vx;
         if (this.open(H.x, H.y + vy)) H.y += vy;
         H.look(dx, dy); H.play("run", 0.62, true);
         return true;
       }
       if (this.manual <= 0) return false;
-      if (!this.walk(H, dt, 3.5, "run")) { this.manual -= dt; if (!H.busy) H.play("idle", 1.1, true); }
+      if (!this.walk(H, dt, this.pace(), "run")) { this.manual -= dt; if (!H.busy) H.play("idle", 1.1, true); }
       return true;
     }
 
@@ -695,7 +726,7 @@
           const s = H.x < T.x ? -1 : 1, a = { x: T.x + s * reach * 0.92, y: T.y - 0.12 };
           H.path = this.route(H, this.open(a.x, a.y) ? a : T);
         }
-        this.walk(H, dt, (d > 2.2 ? 3.7 : 3.1) * late, "run");
+        this.walk(H, dt, (d > 2.2 ? 3.7 : 3.1) * (1 + this.ex("move") / 1000) * late, "run");
         if (d < 3 + this.range * 0.4 && T.st !== "foe") { this.rouse(T); this.notice(T); }
         return;
       }
@@ -710,7 +741,7 @@
     }
     /** 기본 공격 몇 번이면 쓰러지나 (서버의 adventure.duel 과 같은 식). 자동 사냥이 버거우면 여러 번 친다 */
     blows(id) {
-      const st = this.api.stats(), m = B.mobs[id], hit = max(1, floor((floor((st.atk * st.atk) / (st.atk + m.def)) * (1000 + floor((st.crit * (B.hero.critDmg - 1000)) / 1000))) / 1000));
+      const st = this.api.stats(), m = B.mobs[id], hit = max(1, floor((floor((st.atk * st.atk) / (st.atk + m.def)) * (1000 + floor((st.crit * (B.hero.critDmg - 1000 + this.ex("cdmg"))) / 1000))) / 1000 * (1 + (this.ex("skd") / 4 + this.ex("aoe") / 4 + this.ex("dot") / 3 + this.ex("chain") / 9 + this.ex("exec") / 5 + (this.ex("dbl") ? 200 : 0)) / 1000)));
       return max(1, Math.ceil(Math.ceil(m.hp / hit) / (this.api.autoHunt() ? this.h.info.eff / 100 : 1) - 0.05));
     }
     /** 사냥터 몬스터에게 피해. power: 기본 공격 몇 번 어치 */
@@ -737,7 +768,10 @@
     }
     // ───────── 사냥터 스킬 (다시 쓰기 시간 · 마나는 던전과 같은 값) ─────────
     kit() { return B.jobs[this.job].skills; }
-    can(i) { return this.mode === "hunt" && this.api.stats().skills[i] > 0 && !this.sk.cd[i] && this.sk.mp >= this.kit()[i].mp * 10; }
+    can(i) { return this.mode === "hunt" && this.api.stats().skills[i] > 0 && !this.sk.cd[i] && this.sk.mp >= this.cost(i); }
+    /** 레벨 11부터 붙는 능력 (없으면 0) */
+    ex(k) { return (this.api.stats().ext || {})[k] || 0; }
+    cost(i) { return floor(this.kit()[i].mp * 10 * (1 - this.ex("flow") / 1000)); }
     skill(i) {
       if (!this.can(i) || !this.hero) return false;
       const T = this.target && !this.target.dead ? this.target : null;
@@ -755,20 +789,21 @@
       else if (this.can(0) && T.hp > 0.4) this.h.next = 0;
     }
     /** 한꺼번에 맞는 몬스터: 전사는 내 둘레, 궁수 · 마법사는 목표 둘레 */
-    around(T, r = 2.2) { const c = (this.job && T) || this.hero; return this.mobs.filter((m) => !m.dead && (m === T || hypot(m.x - c.x, m.y - c.y) < r)); }
+    around(T, r = 2.2) { const c = (this.range && T) || this.hero; return this.mobs.filter((m) => !m.dead && (m === T || hypot(m.x - c.x, m.y - c.y) < r)); }
     unleash(i, T) {
       const H = this.hero, k = this.kit()[i], lv = this.api.stats().skills[i], power = (k.mul + k.mulUp * (lv - 1)) / 1000;
-      this.sk.mp -= k.mp * 10; this.sk.cd[i] = k.cd; this.big = 1 + 0.05 * (lv - 1);
+      this.sk.mp -= this.cost(i); this.sk.cd[i] = floor(k.cd * (1 - this.ex("flow") / 1000)); this.big = 1 + 0.05 * (lv - 1);
       this.api.emit("cast", i);
       this.number(H.sx, H.sy - 150, k.name, "#ffe9a0", 24);
       if (i > 3) return this.spell(k, power, k.all ? this.around(T, 3) : T ? [T] : []);
+      if (i === 2 && k.heal) this.api.emit("heal", k.heal / 1000);
       if (i === 2) this.sk.shield = power; // 보호막이 대신 맞아 줄 양 (최대 체력에 대한 비율)
       if (i > 1) { this.sk[i === 2 ? "guard" : "focus"] = k.dur; if (!H.busy) H.play(i === 3 ? "level" : "hit", 0.45); this.em.spark.explode(18, H.sx, H.sy - 50); return; }
       this.h.cool = 0.6; H.path = [];
       H.look(T.x - H.x, (T.y - H.y) * this.se, true); H.play(BIG[this.job], 0.5);
       this.time.delayedCall(270, () => {
         if (this.mode !== "hunt") return;
-        if (i === 1 && !this.job) this.ring_();
+        if (i === 1 && !this.range) this.ring_();
         for (const m of i ? this.around(T) : [T]) if (!m.dead && m.im.active) this.reach_(m, i ? "spin" : "smash", () => this.harm(m, power, i ? "spin" : "smash"));
       });
     }
@@ -777,7 +812,7 @@
       const H = this.hero, [t0, gap] = SP.at[k.id], T = M[0];
       this.h.cool = (t0 + gap * (k.hits - 1)) / 1000 + 0.25; H.path = [];
       if (T) H.look(T.x - H.x, (T.y - H.y) * this.se, true);
-      H.play(k.id === "breeze" || k.id === "moon" ? "level" : BIG[this.job], 0.6);
+      H.play(CALM.includes(k.id) ? "level" : BIG[this.job], 0.6);
       SP.play(this, k, M);
       const on = (f) => () => this.mode === "hunt" && f();
       for (let r = 0; r < k.hits; r++) this.time.delayedCall(t0 + r * gap, on(() => { for (const m of M) if (!m.dead && m.im.active) this.harm(m, power, k.id); }));
@@ -791,8 +826,11 @@
     hurt(m) {
       const G = this.kit()[2], H = this.hero;
       if (this.sk.guard > 0 && G.way === "dodge" && random() * 1000 < G.mul + G.mulUp * (this.api.stats().skills[2] - 1)) return this.dodge();
+      if (random() * 1000 < this.ex("eva")) return this.dodge();
       this.ouch(m);
       this.api.emit("ouch", m.id);
+      const back = this.ex("thorn") + (this.sk.guard > 0 && G.way === "counter" ? B.fight.counter : 0);
+      if (back) this.harm(m, back / 1000, "basic");
     }
     dodge() { const H = this.hero; this.number(H.sx, H.sy - 128, "피했다!", "#a8ffd8", 26); this.em.leaf.setParticleTint(0x8fffc0); this.em.leaf.explode(7, H.sx, H.sy - 50); this.em.leaf.setParticleTint(0xffffff); }
     auras(guard, focus, dt) {
@@ -801,7 +839,7 @@
         if (random() < dt * 26) { this.em.leaf.setParticleTint(0x8fffc0); this.em.leaf.explode(1, H.sx + rnd(-30, 30), H.sy - rnd(10, 90)); this.em.leaf.setParticleTint(0xffffff); }
         guard = false;
       }
-      this.fx.shield.setTint(way === "barrier" ? 0xd0a8ff : 0xffdf9a).setVisible(guard).setPosition(H.sx, H.sy - 68).setScale((0.95 + sin(this.t * 9) * 0.02) / FX);
+      this.fx.shield.setTint(way === "barrier" ? 0xd0a8ff : way === "counter" ? 0x7fd0ff : 0xffdf9a).setVisible(guard).setPosition(H.sx, H.sy - 68).setScale((0.95 + sin(this.t * 9) * 0.02) / FX);
       this.fx.aura.setVisible(focus).setPosition(H.sx, H.sy - 50).setScale((1.05 + sin(this.t * 7) * 0.08) / FX);
       if (focus && random() < dt * 14) this.em.spark.explode(1, H.sx + rnd(-34, 34), H.sy - 20);
     }
@@ -852,7 +890,8 @@
       await this.ready;
       this.clearMobs();
       this.mode = "fight";
-      await this.enter(AREA[zone]);
+      await this.enter(AREA[zone] || AREA[(battle.run.floor - 1) % 5]); // 탑은 층마다 다른 곳
+      if (battle.over) return; // 길을 여는 사이에 나갔다
       this.target = null; this.keys = {};
       const f = (this.fb = { b: battle, acc: 0, onEnd, hold: 0.7, until: 0, hitAt: 0 }), A = this.arena, H = this.hero;
       Object.assign(H, { x: A.x - 3.4, y: A.y, path: [{ x: A.x - 0.75 - this.range * 0.45, y: A.y }] });
@@ -923,9 +962,15 @@
       else if (e.k === "wave") this.wave(this.fb.b.mobs);
       else if (e.k === "hit") {
         if (m) {
-          if (e.by === "basic") { H.look(m.x - H.x, (m.y - H.y) * this.se, true); H.play(SWING[this.job], 0.4); H.t = this.job ? 0.22 : 0.16; }
+          if (e.by === "basic") { H.look(m.x - H.x, (m.y - H.y) * this.se, true); H.play(SWING[this.job], 0.4); H.t = this.range ? 0.22 : 0.16; }
           if (e.dead) m.doomed = true;
           this.reach_(m, e.by, () => { this.strike(m, e.v, e.crit, e.by); if (e.dead) this.kill(m, true); });
+        }
+      } else if (e.k === "sting") {
+        if (m && m.im.active) {
+          this.number(m.sx + rnd(-22, 22), m.sy - m.K.h * 0.8, e.v, { thorn: "#9fe0ff", burn: "#ffa050", chain: "#ffd84a" }[e.by], 20);
+          if (e.by === "chain") this.boom(m.sx, m.sy - m.K.h * 0.5, 0.8); else if (e.by === "burn") { this.em.spark.setParticleTint(0xff8a3a); this.em.spark.explode(3, m.sx, m.sy - m.K.h * 0.4); this.em.spark.setParticleTint(0xffffff); }
+          if (e.dead && !m.doomed) { m.doomed = true; this.kill(m, true); }
         }
       } else if (e.k === "hurt") {
         if (m) {
@@ -940,11 +985,11 @@
       } else if (e.k === "cast") {
         H.look(1, 0, true);
         this.big = 1 + 0.05 * (this.fb.b.lv[e.s] - 1);
-        if (e.s < 2) { H.play(BIG[this.job], 0.55); if (this.job) H.t = 0.2; }
-        if (e.s === 1 && !this.job) this.ring_();
+        if (e.s < 2) { H.play(BIG[this.job], 0.55); if (this.range) H.t = 0.2; }
+        if (e.s === 1 && !this.range) this.ring_();
         if (e.s > 3) {
           const b = this.fb.b, k = b.sk[e.s], [t0, gap] = SP.at[k.id], M = this.mobs.filter((o) => !o.dead && !o.doomed && o.src), ms = t0 + gap * (k.hits - 1);
-          H.play(k.id === "breeze" || k.id === "moon" ? "level" : BIG[this.job], 0.6);
+          H.play(CALM.includes(k.id) ? "level" : BIG[this.job], 0.6);
           SP.play(this, k, k.all ? M : M.slice(0, 1));
           f.hold = (ms + 120) / 1000; f.hitAt = t0; f.until = this.time.now + ms + 60;
           this.number(H.sx, H.sy - 158, k.name, "#ffe9a0", 32);
@@ -978,6 +1023,7 @@
       else if (this.mode === "town") this.stepTown(this.paused ? 0 : dt);
       else if (this.mode === "fight" && this.fb) this.stepFight(dt);
       H.tick(dt);
+      if (this.pet) this.stepPet(dt);
       for (const m of this.mobs) if (m.im.active && !m.far) m.tick(dt); // 화면 밖 먼 몬스터는 잠든다
       if (this.old.length) { this.old = this.old.filter((m) => m.im.active); this.old.forEach((m) => m.tick(dt)); }
       this.stepDrops(dt);
