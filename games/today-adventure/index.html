@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#141833" />
+    <title>오늘의 모험가 — 방치형 던전 RPG | 오늘의 게임</title>
+    <meta name="description" content="로그인 없이 바로 시작하는 방치형 던전 RPG 게임입니다. 전사 · 궁수 · 마법사 중 하나로 시작해 몬스터를 눌러 직접 사냥하고, 자동 사냥을 켜거나 게임을 꺼 두어도 최대 8시간까지 경험치와 골드가 쌓여요." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="오늘의 게임" />
+    <meta property="og:title" content="오늘의 모험가 | 오늘의 게임" />
+    <meta property="og:description" content="로그인 없이 바로 시작하는 방치형 던전 RPG 게임입니다. 전사 · 궁수 · 마법사 중 하나로 시작해 몬스터를 눌러 직접 사냥하고, 자동 사냥을 켜거나 게임을 꺼 두어도 최대 8시간까지 경험치와 골드가 쌓여요." />
+    <meta property="og:url" content="https://www.todaygame.co.kr/games/today-adventure/" />
+    <meta property="og:image" content="https://www.todaygame.co.kr/assets/thumbs/today-adventure.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="canonical" href="https://www.todaygame.co.kr/games/today-adventure/" />
+    <link rel="icon" href="/assets/pwa-icon-192.png" sizes="192x192" type="image/png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="style.css?v=1" />
+    <link rel="stylesheet" href="/css/game-seo.css?v=4" />
+    <link rel="stylesheet" href="/css/game-chrome.css?v=6" />
+      <!-- seo:ld:start -->
+    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"VideoGame","name":"오늘의 모험가","url":"https://www.todaygame.co.kr/games/today-adventure/","description":"로그인 없이 바로 시작하는 방치형 던전 RPG 게임입니다. 전사 · 궁수 · 마법사 중 하나로 시작해 몬스터를 눌러 직접 사냥하고, 자동 사냥을 켜거나 게임을 꺼 두어도 최대 8시간까지 경험치와 골드가 쌓여요.","image":"https://www.todaygame.co.kr/assets/thumbs/today-adventure.png","inLanguage":"ko-KR","gamePlatform":"웹 브라우저","applicationCategory":"Game","isAccessibleForFree":true,"publisher":{"@type":"Organization","@id":"https://www.todaygame.co.kr/#org","name":"오늘의 게임","url":"https://www.todaygame.co.kr/"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"오늘의 게임","item":"https://www.todaygame.co.kr/"},{"@type":"ListItem","position":2,"name":"오늘의 모험가","item":"https://www.todaygame.co.kr/games/today-adventure/"}]}]}</script>
+    <!-- seo:ld:end -->
+  </head>
+  <body data-bgm="goindol">
+    <div class="app" id="app">
+      <!-- 게임 -->
+      <section id="game" class="screen" hidden>
+        <header class="hud">
+          <a class="home-link" href="/" aria-label="오늘의 게임 홈으로">🏠</a>
+          <button type="button" class="face" id="h-face" aria-label="내 캐릭터 보기"><i></i><b id="h-lv">1</b></button>
+          <div class="hud-mid">
+            <div class="hud-name"><b id="h-name">모험가</b></div>
+            <div class="xp hpb" role="img" aria-label="체력"><i id="h-hp"></i><span id="h-hpt"></span></div>
+            <div class="xp" role="img" aria-label="경험치"><i id="h-xp"></i><span id="h-xpt">0%</span></div>
+          </div>
+          <div class="coins">
+            <span class="coin" id="h-power"><i data-ic="power"></i><b>0</b></span>
+            <span class="coin" id="h-gold"><i data-ic="gold"></i><b>0</b></span>
+          </div>
+          <span class="mute"></span>
+          <button type="button" class="fold" data-fold="top">정보</button>
+        </header>
+        <p class="net" id="net" role="status" hidden>연결이 끊겼어요 · 다시 연결되면 보상이 확정돼요</p>
+
+        <main class="stage-wrap" id="stage-wrap">
+          <div id="stage" aria-hidden="true"></div>
+          <button type="button" class="ribbon" id="ribbon" aria-label="지도 열기"><span></span><canvas id="mini" width="208" height="208"></canvas></button>
+          <div class="boss-in" id="boss-in" hidden></div>
+          <div class="fight-top" id="fight-top" hidden>
+            <button type="button" class="chip" id="f-quit">나가기</button>
+            <b id="f-name"></b><span id="f-time">90</span>
+          </div>
+        </main>
+
+        <section class="deck" id="deck" aria-label="사냥 정보"></section>
+        <section class="fight" id="fight" aria-label="전투 조작" hidden>
+          <div class="bars">
+            <div class="bar hp"><i id="f-hp"></i><span id="f-hpt"></span></div>
+            <div class="bar mp"><i id="f-mp"></i><span id="f-mpt"></span></div>
+          </div>
+          <div class="pots" id="f-pots"></div>
+          <div class="skills" id="f-skills"></div>
+        </section>
+        <section class="panel" id="panel" hidden></section>
+        <button type="button" class="panel-x" id="panel-x" aria-label="창 닫기">✕</button>
+
+        <nav class="tabs" id="tabs" aria-label="메뉴">
+          <button type="button" data-tab="hunt"><i data-ic="hunt"></i>사냥</button>
+          <button type="button" data-tab="dungeon"><i data-ic="dungeon"></i>던전</button>
+          <button type="button" data-tab="bag"><i data-ic="bag"></i>가방</button>
+          <button type="button" data-tab="rank"><i data-ic="rank"></i>랭킹</button>
+          <button type="button" data-tab="hero"><i data-ic="hero"></i>캐릭터</button>
+          <button type="button" class="fold" data-fold="bot">메뉴</button>
+        </nav>
+      </section>
+
+      <!-- 시작 화면 -->
+      <section id="title" class="screen">
+        <div class="t-art" id="t-art" aria-hidden="true"></div>
+        <header class="t-top" data-mute-slot></header>
+        <h1 class="logo"><small>TODAY ADVENTURE</small><span>오늘의</span><b>모험가</b></h1>
+        <div class="t-foot">
+          <div id="captcha"></div>
+          <button type="button" class="btn gold big" id="start-btn">모험 시작</button>
+          <p class="t-note" id="t-note">로그인 없이 바로 시작 · 자는 동안에도 사냥이 이어져요</p>
+        </div>
+      </section>
+
+      <section class="story" id="story" aria-label="여는 이야기" hidden></section>
+      <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+      <div class="modal" id="modal" hidden></div>
+    </div>
+
+    <script src="/js/today-audio.js?v=2"></script>
+    <script src="/js/vendor/supabase-2.121.0.min.js" defer></script>
+    <script src="/js/vendor/phaser-3.90.0.min.js" defer></script>
+    <script src="balance.js?v=1" defer></script>
+    <script src="battle.js?v=1" defer></script>
+    <script src="art.js?v=1" defer></script>
+    <script src="art-scenes.js?v=1" defer></script>
+    <script src="story.js?v=1" defer></script>
+    <script src="net.js?v=1" defer></script>
+    <script src="sprites.js?v=1" defer></script>
+    <script src="world.js?v=1" defer></script>
+    <script src="stage.js?v=1" defer></script>
+    <script src="game.js?v=1" defer></script>
+    <script src="/js/bgm.js" defer></script>
+    <script src="/js/game-chrome.js?v=7" defer></script>
+      <!-- seo:game:start -->
+<section class="seo-about" aria-label="오늘의 모험가 소개">
+  <h2>오늘의 모험가 소개</h2>
+  <p>로그인 없이 바로 시작하는 방치형 던전 RPG 게임입니다. 전사 · 궁수 · 마법사 중 하나로 시작해 몬스터를 눌러 직접 사냥하고, 자동 사냥을 켜거나 게임을 꺼 두어도 최대 8시간까지 경험치와 골드가 쌓여요. 초보자의 숲, 잊혀진 광산, 어둠의 지하묘지, 불타는 용암동굴, 고대 용의 성전까지 다섯 지역에 저마다 다르게 생기고 다르게 싸우는 몬스터 40종이 있고, 던전 50층 끝에는 보스 5마리가 기다려요. 무기 · 투구 · 갑옷 · 장갑 · 신발 · 반지를 모아 +10까지 강화하면 모험가의 모습도 함께 바뀌어요.</p>
+  <h3>플레이 방법</h3>
+  <p>새벽마을에서 촌장의 부탁을 듣고 문 밖으로 나가 몬스터를 눌러 싸우세요. 사냥터에서도 직업 스킬 4개를 쓸 수 있고, 「자동 사냥」을 켜면 알아서 잡아요. 스킬은 「캐릭터」에서 골드로 10레벨까지 키워요. 모은 골드로 마을 상점에서 물약과 장비 상자를 사고, 가방에서 더 강한 장비를 골라 착용하고 강화하세요. 던전에서는 스킬 단추 4개를 눌러 싸우고(자동도 돼요), 보스가 붉게 빛나며 힘을 모을 때 세 번째 막기 스킬을 쓰면 강타를 막고 보스를 기절시킬 수 있어요. 체력이 떨어지면 물약을 마시면 돼요. PC에서는 숫자 키 1~4로 스킬, 5 · 6으로 물약을 써요.</p>
+  <h3>자주 묻는 질문</h3>
+  <dl>
+    <dt>직업을 바꿀 수 있나요?</dt>
+    <dd>네. 처음에 전사 · 궁수 · 마법사 중에서 고르고, 마을의 길드 안내원 세라에게 가면 언제든 무료로 전직할 수 있어요. 레벨 · 장비 · 골드 · 스킬 레벨은 그대로 이어져요.</dd>
+    <dt>껐다 켜도 캐릭터가 그대로 있나요?</dt>
+    <dd>네, 캐릭터는 서버에 저장돼요. 다만 로그인 없는 게스트 계정이라 브라우저 기록을 지우거나 다른 기기로 들어오면 캐릭터를 다시 찾을 수 없어요.</dd>
+    <dt>다른 사람과 겨룰 수 있나요?</dt>
+    <dd>전투력 · 레벨 · 던전 층수 · 주간 경험치 순위가 있어요. 주간 시즌은 월요일 오전 9시부터 일요일 밤까지이고, 순위에 따라 칭호 · 프로필 테두리 · 캐릭터 장식을 받아요.</dd>
+    <dt>돈을 내야 하나요?</dt>
+    <dd>아니요. 결제도 장비 거래도 없고, 모든 장비는 사냥 · 던전과 게임 골드로 사는 마을 상점에서만 얻어요.</dd>
+  </dl>
+</section>
+<!-- seo:game:end -->
+      <script src="/js/game-seo.js?v=2"></script>
+  </body>
+</html>

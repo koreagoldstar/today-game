@@ -72,7 +72,7 @@
       href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Jua&family=Noto+Sans+KR:wght@500;700;900&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="css/style.css?v=26" />
+    <link rel="stylesheet" href="css/style.css?v=27" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -140,6 +140,16 @@
         <p class="streak-badge" id="streak-badge" hidden aria-live="polite"></p>
 
         <div class="today-pair">
+        <a class="rpg-promo" href="/games/today-adventure/" aria-label="미니 RPG 게임 오늘의 모험가 시작하기">
+          <img src="/assets/thumbs/sm/today-adventure.webp?v=1" alt="" width="512" height="512" fetchpriority="high" />
+          <span class="rpg-text">
+            <span class="rpg-tag">NEW 미니 RPG 게임</span>
+            <b>전사 · 궁수 · 마법사로 떠나는 모험!</b>
+            <span class="rpg-line">다섯 지역을 탐험하고 거대한 보스를 물리쳐요. 로그인 없이 바로 시작!</span>
+            <span class="rpg-go">모험 시작하기</span>
+          </span>
+        </a>
+        <!-- 오늘의 챌린지: 당분간 쉼. 다시 열 때는 위 .rpg-promo 를 빼고 이 주석을 풀면 된다 (js/main.js initChallenge 는 그대로)
         <section class="challenge" id="today-challenge" aria-label="오늘의 챌린지">
           <p class="challenge-eyebrow">🏆 오늘의 챌린지</p>
           <div class="challenge-body">
@@ -179,6 +189,7 @@
             </div>
           </div>
         </section>
+        -->
 
         <section class="rec-challenges" aria-labelledby="rec-title">
           <div class="rec-head">
@@ -495,9 +506,16 @@
               <h3 class="cat-title" id="cat-title-action">액션 · 슈팅</h3>
               <p class="cat-desc">손맛 있게 쏘고 피하는 게임</p>
             </div>
-            <span class="cat-count">19개</span>
+            <span class="cat-count">20개</span>
           </div>
           <div class="game-grid">
+            <a class="slot has-photo" href="/games/today-adventure/" aria-label="오늘의 모험가 플레이">
+              <div class="slot-art"><img src="/assets/thumbs/sm/today-adventure.webp?v=1" alt="" width="220" height="220" loading="lazy" /></div>
+              <div class="slot-meta">
+                <p class="slot-name">오늘의 모험가</p>
+                <p class="slot-tag">자는 동안에도 자라는 RPG · 던전 50층</p><span class="slot-play">플레이</span>
+              </div>
+            </a>
             <a class="slot has-photo" href="/games/penguin-delivery/" aria-label="펭귄 택배 대작전 플레이">
               <div class="slot-art"><img src="/assets/thumbs/sm/penguin-delivery.webp?v=2" alt="" width="220" height="220" loading="lazy" /></div>
               <div class="slot-meta">
@@ -1058,7 +1076,7 @@
     <script src="js/edu-speech.js?v=11"></script>
     <script src="js/game-rank.js?v=2"></script>
     <script src="js/my-face.js?v=3"></script>
-    <script src="js/main.js?v=74"></script>
+    <script src="js/main.js?v=75"></script>
     <script src="js/record-cards.js?v=1"></script>
     <script src="js/pwa.js?v=2"></script>
 </body>

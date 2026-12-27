@@ -30,6 +30,15 @@
   /** @type {GameEntry[]} — 새 게임은 배열 맨 앞에 추가하고 added(출시일)를 적음 → 30일 동안 칸 맨 위 */
   const GAMES = [
     {
+      id: "today-adventure",
+      title: "오늘의 모험가",
+      tag: "자는 동안에도 자라는 RPG · 던전 50층",
+      href: "/games/today-adventure/",
+      thumb: "/assets/thumbs/sm/today-adventure.webp?v=1",
+      category: "action",
+      added: "2026-12-26",
+    },
+    {
       id: "sneak-home",
       title: "부장님 몰래 퇴근하기",
       tag: "꾹 누르면 살금살금 · 떼면 위장 · 12단계",

@@ -127,6 +127,7 @@ body > .seo-about {
 
 /* ---------- 시작 화면의 짧은 소개 + 전체 읽기 창 (js/game-seo.js) ---------- */
 .seo-peek {
+  height: fit-content; /* 격자형 시작 화면에서 빈 칸 높이로 늘어나 화면을 가리지 않게 */
   position: relative;
   width: min(100%, 340px);
   margin: 10px auto 0;

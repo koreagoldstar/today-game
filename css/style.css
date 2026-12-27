@@ -665,6 +665,112 @@ body {
   }
 }
 
+/* 오늘의 챌린지 자리: 미니 RPG 「오늘의 모험가」 알림 */
+.rpg-promo {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 210px;
+  overflow: hidden;
+  border-radius: 18px;
+  border: 2px solid #ffe08a;
+  text-align: left;
+  text-decoration: none;
+  color: #fff;
+  background: #2f6b4a;
+  box-shadow: 0 8px 18px rgba(61, 42, 54, 0.18);
+  animation: rise-in 0.75s ease-out 0.06s both;
+}
+
+.rpg-promo img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 0;
+}
+
+.rpg-tag {
+  align-self: flex-start;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1.3;
+  background: #d92d5c;
+}
+
+.rpg-text {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 34px 9px 9px;
+  background: linear-gradient(180deg, rgba(30, 18, 46, 0), rgba(30, 18, 46, 0.86) 42%);
+}
+
+.rpg-text b {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.3;
+  word-break: keep-all;
+}
+
+.rpg-line {
+  display: none;
+  font-size: 12.5px;
+  line-height: 1.35;
+  word-break: keep-all;
+}
+
+.rpg-go {
+  display: grid;
+  place-items: center;
+  min-height: 34px;
+  border-radius: 11px;
+  font-size: 14px;
+  color: #4a2a10;
+  background: linear-gradient(180deg, #ffe58a, #ffb52e);
+  box-shadow: 0 3px 0 #b8701e;
+}
+
+.rpg-promo:active {
+  transform: translateY(2px);
+}
+
+@media (min-width: 600px) {
+  .rpg-promo {
+    flex-direction: row;
+    justify-content: flex-end;
+    min-height: 250px;
+  }
+
+  .rpg-promo img {
+    width: 46%;
+  }
+
+  .rpg-text {
+    width: 54%;
+    justify-content: center;
+    gap: 9px;
+    padding: 14px;
+    background: linear-gradient(160deg, #3d7f56, #24523f);
+  }
+
+  .rpg-text b {
+    font-size: 17px;
+  }
+
+  .rpg-line {
+    display: block;
+  }
+
+  .rpg-tag {
+    font-size: 13px;
+  }
+}
+
 /* 오늘의 챌린지 — 작은 상자 (TOP10 은 눌러야 펼침) */
 .challenge {
   position: relative;
