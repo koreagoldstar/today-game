@@ -1,6 +1,6 @@
 "use strict";
 /*
- * 저장소 — 사이트와 같은 Upstash Redis(REST)를 쓰되 키는 모두 todaygame:mkt: 로 시작한다.
+ * 저장소 — 홍보 전용 Upstash Redis(MKT_REDIS_REST_URL · _TOKEN), 없으면 사이트와 같은 저장소. 키는 모두 todaygame:mkt: 로 시작한다.
  * 이 모듈로는 그 밖의 키(랭킹 · 방문 수 등 사이트 데이터)를 읽거나 쓸 수 없다.
  */
 const crypto = require("crypto");
@@ -16,19 +16,25 @@ class LockError extends Error {
   }
 }
 
-function createStore({ url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL, token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN, fetchImpl = fetch } = {}) {
+const siteUrl = () => process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
+const siteToken = () => process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
+const ownUrl = () => process.env.MKT_REDIS_REST_URL;
+
+function createStore({ url = ownUrl() || siteUrl(), token = ownUrl() ? process.env.MKT_REDIS_REST_TOKEN : siteToken(), fetchImpl = fetch } = {}) {
   if (!url || !token) throw new Error("저장소(Upstash Redis) 주소 · 열쇠가 없습니다 (UPSTASH_REDIS_REST_URL · UPSTASH_REDIS_REST_TOKEN).");
-  const base = String(url).replace(/\/$/, "");
+  const main = { url, token };
+  // 랭킹은 사이트 저장소에만 있다 — 홍보 전용 저장소를 쓸 때만 따로 읽는다
+  const site = ownUrl() && url === ownUrl() ? { url: siteUrl(), token: siteToken() } : main;
 
   const key = (name) => {
     if (!NAME.test(String(name))) throw new Error(`저장소 키 이름이 올바르지 않습니다: ${name}`);
     return PREFIX + name;
   };
 
-  async function call(path, body) {
+  async function call(path, body, to = main) {
     let res;
     try {
-      res = await fetchImpl(base + path, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      res = await fetchImpl(String(to.url).replace(/\/$/, "") + path, { method: "POST", headers: { Authorization: `Bearer ${to.token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
     } catch (e) {
       throw new Error(`저장소에 연결하지 못했습니다: ${e.message}`);
     }
@@ -50,7 +56,7 @@ function createStore({ url = process.env.UPSTASH_REDIS_REST_URL || process.env.K
   const SITE_READ = /^todaygame:scores:[\w-]+:(day|week):[\w-]+$/;
   const readSite = async (fullKey) => {
     if (!SITE_READ.test(fullKey)) throw new Error(`읽을 수 없는 사이트 키: ${fullKey}`);
-    return unwrap(await call("", ["GET", fullKey]));
+    return unwrap(await call("", ["GET", fullKey], site));
   };
 
   const parse = (s) => {

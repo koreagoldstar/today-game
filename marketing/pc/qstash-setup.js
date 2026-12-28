@@ -5,7 +5,7 @@
  *   node marketing/pc/qstash-setup.js save <KEY>    환경 변수 SECRET_VALUE 의 값을 marketing/.env.local 의 KEY 로 저장 (값은 찍지 않음)
  *                                                   KEY: GH_DISPATCH_TOKEN (GitHub 세분화 토큰, 이 저장소 Actions 읽기·쓰기만) · QSTASH_TOKEN · QSTASH_URL(선택)
  *   node marketing/pc/qstash-setup.js check          두 토큰이 통하는지 확인 (GitHub 워크플로 목록 · QStash 예약 목록)
- *   node marketing/pc/qstash-setup.js create         예약 2개 만들기/덮어쓰기 — 게시 30분마다(13·43분) · 제작 매일 08:07(서울)
+ *   node marketing/pc/qstash-setup.js create         예약 2개 만들기/덮어쓰기 — 게시 매일 19:03(서울) · 제작 매일 08:07(서울)
  *   node marketing/pc/qstash-setup.js test           지금 한 번 게시 실행을 깨움 (QStash 즉시 전달)
  *   node marketing/pc/qstash-setup.js list           QStash 예약 목록
  * 토큰은 이 PC 의 .env.local(git 제외)과 QStash 예약(전달 헤더)에만 남는다. 화면 · 로그에는 찍지 않는다.
@@ -17,7 +17,7 @@ const { loadEnvFile } = require("../core/env");
 const ENV_FILE = path.join(__dirname, "..", ".env.local");
 const REPO = "koreagoldstar/today-game";
 const JOBS = [
-  { id: "todaygame-mkt-publish", workflow: "mkt-publish.yml", cron: "3,13,23,33,43,53 * * * *", what: "게시 · 텔레그램 답 처리 (10분마다 — 2026-11-26 관리자: 승인이 늦게 반영돼 답답함)" },
+  { id: "todaygame-mkt-publish", workflow: "mkt-publish.yml", cron: "3 10 * * *", what: "게시 · 텔레그램 답 처리 (매일 19:03 서울 = 10:03 UTC — 2026-12-28 관리자: 10분마다 돌다 저장소 무료 한도가 차서 하루 한 번)" },
   { id: "todaygame-mkt-produce", workflow: "mkt-produce.yml", cron: "7 23 * * *", what: "제작 (매일 08:07 서울 = 23:07 UTC)" },
 ];
 
