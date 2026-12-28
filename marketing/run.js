@@ -4,12 +4,12 @@
  * 자동 실행 명령 (GitHub Actions · 이 PC 공용)
  *   node marketing/run.js produce [--force] [--slot story|feed] [--type quiz|ranking|…] [--game <id>]
  *        매일 08:00 — 스토리(운세 · 챌린지 · 재활용 돌아가며) + 피드(요일 편성표) → 편집 → 문구 → 검수 → 승인 요청
- *   node marketing/run.js publish                            30분마다 — 텔레그램 답 처리 → 기한 지남 · 멈춘 제작 정리 → 승인 + 시각 지난 것만 게시
+ *   node marketing/run.js publish                            매일 19:03 — 텔레그램 답 처리 → 기한 지남 · 멈춘 제작 정리 → 승인 + 시각 지난 것만 게시
  *   node marketing/run.js redo                               관리자가 누른 "문구 다시 · 다시 제작" 처리
  *   node marketing/run.js status                             최근 콘텐츠 상태
  *   node marketing/run.js channels                           채널별 연결 상태 (mock · live)
  *   node marketing/run.js weekly [--monday YYYY-MM-DD]       주간 요약 (보통은 publish 가 월요일에 자동으로)
- *   node marketing/run.js tg-webhook [on|off]              텔레그램 버튼을 사이트가 바로 받기 (끄면 10분마다 확인 — 신호를 놓침)
+ *   node marketing/run.js tg-webhook [on|off]              텔레그램 버튼을 사이트가 바로 받기 (끄면 하루 한 번 확인 — 신호를 놓침)
  *   node marketing/run.js resend <id>                      승인 요청 메시지 다시 보내기
  *   node marketing/run.js ahead [--days 7]                  앞으로 며칠치 릴스를 미리 만들어 승인 요청 (PC 가 켜질 때 자동)
  *   node marketing/run.js plan                              앞으로 7일 영상 계획 (주제 · 제목 · 도입부 · 검색어)

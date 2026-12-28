@@ -116,3 +116,21 @@ test("UTM 링크 형식 · 사이트 밖 주소 거부", () => {
   );
   assert.throws(() => utmLink("https://evil.example/", { channel: "instagram", kind: "reel", sourceId: "x" }));
 });
+
+test("홍보 전용 저장소: 홍보 자료는 새 저장소, 랭킹 읽기만 사이트 저장소", async () => {
+  const env = { MKT_REDIS_REST_URL: "https://mkt.test", MKT_REDIS_REST_TOKEN: "m", UPSTASH_REDIS_REST_URL: "https://site.test", UPSTASH_REDIS_REST_TOKEN: "s" };
+  const before = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]]));
+  Object.assign(process.env, env);
+  try {
+    const seen = [];
+    const fetchImpl = async (url, o) => (seen.push(`${url} ${o.headers.Authorization}`), { ok: true, status: 200, json: async () => ({ result: null }) });
+    const store = createStore({ fetchImpl });
+    await store.getJson("settings");
+    await store.readSite("todaygame:scores:flappy:week:2026-W52");
+    assert.deepEqual(seen, ["https://mkt.test Bearer m", "https://site.test Bearer s"]);
+    delete process.env.MKT_REDIS_REST_TOKEN;
+    assert.throws(() => createStore({ fetchImpl }), /열쇠가 없습니다/); // 사이트 열쇠로 대신하지 않음
+  } finally {
+    for (const [k, v] of Object.entries(before)) v === undefined ? delete process.env[k] : (process.env[k] = v);
+  }
+});

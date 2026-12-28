@@ -138,7 +138,7 @@ async function publishContent(ctx, id, now) {
   return after;
 }
 
-/** 30분마다 실행: 만료 정리 · 멈춘 제작 정리 · 게시. 동시에 두 개가 돌지 않게 잠근다 */
+/** 매일 19:03 실행: 만료 정리 · 멈춘 제작 정리 · 게시. 동시에 두 개가 돌지 않게 잠근다 */
 async function publishDue(ctx) {
   const { store, settings } = ctx;
   const now = ctx.now ? ctx.now() : Date.now();

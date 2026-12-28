@@ -129,7 +129,7 @@
       d.failure ? h("p", { class: "meta", text: `실패: [${d.failure.stage}] ${d.failure.reason}` }) : null,
       d.rejection ? h("p", { class: "meta", text: `반려 사유: ${d.rejection.reason}` }) : null,
       d.skipped ? h("p", { class: "meta", text: `건너뜀: ${d.skipped}` }) : null,
-      d.redo ? h("p", { class: "meta", text: "다시 만들기 대기 — 다음 자동 실행(최대 30분)에서 만듭니다." }) : null,
+      d.redo ? h("p", { class: "meta", text: "다시 만들기 대기 — 다음 자동 실행(매일 저녁 7시)에서 만듭니다." }) : null,
       d.posts && Object.keys(d.posts).length
         ? h("ul", { class: "plain meta" }, Object.entries(d.posts).map(([ch, p]) => h("li", {}, [`${CH_KO[ch] || ch}: ${p.status}${p.mock ? " (모의)" : ""}${p.error ? ` — ${p.error.kind}: ${p.error.message}` : ""}${p.commentError ? ` · 첫 댓글 실패: ${p.commentError}` : ""} `, p.permalink ? h("a", { href: p.permalink, target: "_blank", rel: "noopener noreferrer", text: "게시물 보기" }) : null])))
         : null,
@@ -213,7 +213,7 @@
     failed: (v) => list(v, "failed", "실패 · 반려 · 취소된 콘텐츠가 없습니다."),
     async games(view) {
       const r = await call("GET", { op: "games" });
-      if (!r.games.length) return view.append(h("p", { class: "empty", text: "게임 목록이 아직 없습니다. 자동 게시 실행(30분마다)이 한 번 돌면 채워집니다." }));
+      if (!r.games.length) return view.append(h("p", { class: "empty", text: "게임 목록이 아직 없습니다. 자동 게시 실행(매일 저녁 7시)이 한 번 돌면 채워집니다." }));
       view.append(
         h("p", { class: "note", text: `기준: ${kst(r.snapshotAt)} 자동 실행 · 녹화 프로필은 저장소의 marketing/profiles/ 파일 (여기서는 보기만)` }),
         table(
@@ -286,7 +286,7 @@
     },
     async channels(view) {
       const r = await call("GET", { op: "channels" });
-      if (!r.channels) return view.append(h("p", { class: "empty", text: "채널 상태가 아직 없습니다. 자동 게시 실행(30분마다)이 한 번 돌면 채워집니다." }));
+      if (!r.channels) return view.append(h("p", { class: "empty", text: "채널 상태가 아직 없습니다. 자동 게시 실행(매일 저녁 7시)이 한 번 돌면 채워집니다." }));
       view.append(
         h("p", { class: "note", text: `기준: ${kst(r.snapshotAt)} 자동 실행 (실제로 게시하는 GitHub Actions 환경). 연결 방법: 저장소 marketing/docs/CHANNEL_SETUP.md` }),
         table(["채널", "모드", "상태", "기본 채널"], Object.entries(r.channels).map(([ch, c]) => [CH_KO[ch] || ch, c.mode === "live" ? "실제 게시" : "모의(Mock) — 아무것도 올라가지 않음", c.health.ok ? `정상${c.health.username ? ` @${c.health.username}` : ""}${c.health.daysLeft != null ? ` · 토큰 ${c.health.daysLeft}일 남음` : ""}` : `문제: ${c.health.reason || c.health.error || "-"}`, r.defaults.includes(ch) ? "예" : "-"]))

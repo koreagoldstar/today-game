@@ -1,10 +1,8 @@
-# 홍보 자동화 — 30분마다: 텔레그램 답(승인 · 반려 · 수정) 처리 → 기한 지남 · 멈춘 제작 정리 → "승인 + 시각 지남 + 미게시" 만 게시
-# 예약은 master 에 있을 때만 돈다. 붐빌 때 늦을 수 있다 (게시 시각 ± 수십 분).
+# 홍보 자동화 — 매일 19:03(서울): 텔레그램 답(승인 · 반려 · 수정) 처리 → 기한 지남 · 멈춘 제작 정리 → "승인 + 시각 지남 + 미게시" 만 게시
+# 예약은 QStash 하나가 깨운다 (marketing/pc/qstash-setup.js). GitHub 예약을 같이 두면 하루 한 번이 아니게 된다.
 name: mkt-publish
 
 on:
-  schedule:
-    - cron: "13,43 * * * *"
   workflow_dispatch: {}
 
 concurrency:
@@ -22,6 +20,8 @@ jobs:
       MKT_RUNNER: actions
       UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
       UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+      MKT_REDIS_REST_URL: ${{ secrets.MKT_REDIS_REST_URL }} # 홍보 전용 저장소 (비면 사이트 저장소)
+      MKT_REDIS_REST_TOKEN: ${{ secrets.MKT_REDIS_REST_TOKEN }}
       TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
       TG_ADMIN_CHAT_ID: ${{ secrets.TG_ADMIN_CHAT_ID }}
       MKT_MEDIA: github

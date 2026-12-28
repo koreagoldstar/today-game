@@ -30,6 +30,8 @@ jobs:
       MKT_RUNNER: actions
       UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
       UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+      MKT_REDIS_REST_URL: ${{ secrets.MKT_REDIS_REST_URL }} # 홍보 전용 저장소 (비면 사이트 저장소)
+      MKT_REDIS_REST_TOKEN: ${{ secrets.MKT_REDIS_REST_TOKEN }}
       TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
       TG_ADMIN_CHAT_ID: ${{ secrets.TG_ADMIN_CHAT_ID }}
       MKT_MEDIA: github
