@@ -18,7 +18,7 @@
 >   - `GH_DISPATCH_TOKEN`: GitHub 세분화 토큰. 이 저장소만, Actions 읽기 · 쓰기. 만료되면 다시 만들어 `save` → `create`.
 >   - `QSTASH_TOKEN`
 >   - `QSTASH_URL`: 이 계정은 `https://qstash-us-east-1.upstash.io`.
-> - GitHub 자체 예약은 제작만 남아 있습니다 (게시는 하루 한 번이라 뺌). 겹쳐도 잠금 · 하루 상한 때문에 두 번 게시되지 않습니다.
+> - GitHub 자체 예약은 뺐습니다 (2026-12-29, 제작 · 게시 모두 하루 한 번). 손으로 겹쳐 돌려도 잠금 · 하루 상한 때문에 두 번 게시되지 않습니다.
 
 ## 1. 저장소 · 병합
 

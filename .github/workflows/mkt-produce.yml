@@ -1,10 +1,8 @@
 # 홍보 자동화 — 매일 08:00(서울) 쯤 오늘의 콘텐츠를 만들어 텔레그램으로 승인 요청 (게시는 하지 않음)
-# 예약(schedule)은 기본 브랜치(master)에 있을 때만 돈다. GitHub 예약은 붐빌 때 몇 분~수십 분 늦을 수 있다.
+# 예약은 QStash 하나가 깨운다 (매일 08:07 서울, marketing/pc/qstash-setup.js). GitHub 예약을 같이 두면 하루 두 번 돈다.
 name: mkt-produce
 
 on:
-  schedule:
-    - cron: "7 23 * * *" # 08:07 KST (정각은 붐벼서 피함)
   workflow_dispatch:
     inputs:
       game:
