@@ -542,7 +542,33 @@ ok(await p.evaluate(async () => { const s = ADV_STAGE.scene; for (const [i, f] o
     ok(!p.errs.length, "오류 없음 " + p.errs.join(" | "));
   }
 
-  const jobs = { basics, late0: () => late(0), late1: () => late(1), late2: () => late(2), late3: () => late(3), late4: () => late(4), village, folds, map, fields, roads, skills, network, social, leave, meet, raid, boss0: () => boss(0, true), boss1: () => boss(1), boss2: () => boss(2), boss3: () => boss(3), boss4: () => boss(4) };
+  /** 한꺼번에 팔기: 희귀는 켰을 때만 · 잠근 것 · 영웅은 남음 */
+  async function junk() {
+    const p = await open(360, 640); await shut(p); const c = await row(p);
+    await sql("update adventure.characters set level=30, gold=0 where user_id=$1", c.user_id);
+    await sql("select adventure.give_item($1,2,30,3,'hunt',0)", c.user_id);
+    await reload(p); await shut(p); await p.click('[data-tab="bag"]'); await p.click("[data-best]"); await p.waitForTimeout(600); await shut(p);
+    await sql("delete from adventure.inventory i where user_id=$1 and not exists (select 1 from adventure.equipment e where e.item_id=i.id)", c.user_id);
+    for (const [r, n] of [[0, 3], [2, 6], [3, 1]]) for (let i = 0; i < n; i++) await sql("select adventure.give_item($1,0,1,$2,'hunt',0)", c.user_id, r);
+    await sql("update adventure.inventory i set set_id=case when id=(select min(id) from adventure.inventory where user_id=$1 and rarity=2) then 0 end where user_id=$1 and not exists (select 1 from adventure.equipment e where e.item_id=i.id)", c.user_id); // 희귀 하나는 세트
+    await sql("update adventure.inventory set locked=true where id=(select max(id) from adventure.inventory where user_id=$1 and rarity=2)", c.user_id);
+    await sql("update adventure.hunting_state set settled_at = settled_at + interval '1 hour' where user_id=$1", c.user_id); // 그사이 사냥에서 장비가 안 떨어지게
+    const left = async () => (await sql("select string_agg(rarity::text || case when locked then 'L' else '' end, ',' order by rarity, locked) s from adventure.inventory i where user_id=$1 and not exists (select 1 from adventure.equipment e where e.item_id=i.id)", c.user_id))[0].s;
+    await reload(p); await shut(p); await p.click('[data-tab="bag"]'); await p.click("[data-junk]");
+    const say = () => p.textContent("#modal"), pick = p.locator('[data-do="rare"]');
+    ok(/장비 3개를/.test(await say()) && /희귀 4개도/.test(await say()) && (await pick.getAttribute("aria-pressed")) === "false", "한꺼번에 팔기: 처음에는 일반 · 고급만");
+    await pick.click(); ok(/장비 7개를/.test(await say()) && (await pick.getAttribute("aria-pressed")) === "true", "희귀를 켜면 함께 셈");
+    await p.waitForTimeout(400); // 창이 튀어나오는 움직임이 끝난 뒤
+    ok(await p.evaluate(() => { const b = document.querySelector(".modal-box").getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight && [...document.querySelectorAll("#modal button:not(.x)")].every((e) => { const r = e.getBoundingClientRect(); return r.left >= b.left && r.right <= b.right; }); }), "휴대폰(360)에서 창이 화면 안에");
+    if (process.env.SHOT) await p.screenshot({ path: "scratch/adventure/junk.png" });
+    await pick.click(); ok(/장비 3개를/.test(await say()), "다시 끄면 희귀는 빠짐"); await p.click('#modal [data-do="yes"]'); await p.waitForTimeout(600);
+    ok((await left()) === "2,2,2,2,2,2L,3", "끄고 팔면 희귀는 그대로 " + (await left()));
+    await p.click("[data-junk]"); ok(await p.isDisabled('#modal [data-do="yes"]'), "희귀만 남았을 때도 창이 열리고, 켜기 전에는 못 팖"); await pick.click(); await p.click('#modal [data-do="yes"]'); await p.waitForTimeout(600);
+    ok((await left()) === "2,2L,3" && +(await row(p)).gold > 0, "켜고 팔면 희귀까지 · 잠근 것 · 세트 · 영웅은 남음 " + (await left()));
+    ok(!p.errs.length, "오류 없음 " + p.errs.join(" | ")); await p.close();
+  }
+
+  const jobs = { basics, junk, late0: () => late(0), late1: () => late(1), late2: () => late(2), late3: () => late(3), late4: () => late(4), village, folds, map, fields, roads, skills, network, social, leave, meet, raid, boss0: () => boss(0, true), boss1: () => boss(1), boss2: () => boss(2), boss3: () => boss(3), boss4: () => boss(4) };
   // 시계를 앞으로 돌리는 basics 가 다른 점검의 시간을 흔들지 않게 먼저, 나머지는 함께
   const only = process.argv.slice(2); // 이름을 주면 그 점검만: node test-today-adventure.js skills village
   const run = (k) => { const l = []; return mine.run(l, jobs[k]).catch((e) => ok(false, `${k} 중단: ${e.message.split("\n").slice(0, 4).join(" ")}`)).finally(() => Promise.all(l.map((p) => p.close().catch(() => {})))); };

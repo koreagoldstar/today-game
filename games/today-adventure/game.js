@@ -619,14 +619,14 @@
   }
 
   // 가방
-  const junkList = () => bag.filter((i) => i.r <= 1 && i.diff <= 0 && !i.lock && i.set == null);
+  const junkList = (top) => bag.filter((i) => i.r <= top && i.diff <= 0 && !i.lock && i.set == null);
   const shown = () => bag.filter((i) => view.r < 0 || i.r === view.r).sort((a, b) => (view.sort === "power" ? b.diff - a.diff : view.sort === "rarity" ? b.r - a.r || b.lv - a.lv : b.id - a.id));
   const slotTile = (s) => (me.equip[s] ? tile(me.equip[s], `data-it="${me.equip[s].id}"`) : `<div class="it empty" aria-label="${B.slots[s].name} 비어 있음">${itemArt(s, 0)}</div>`);
   function drawBag(p) {
     p.style.removeProperty("--bg");
     const page = GROW.page("bag");
     if (page) { p.innerHTML = page; return; }
-    const better = bag.some((i) => i.diff > 0), junk = junkList();
+    const better = bag.some((i) => i.diff > 0), junk = junkList(2);
     p.innerHTML = `${GROW.subs("bag")}<div class="card doll"><div class="col">${[0, 3, 5].map(slotTile).join("")}</div><div class="pose live">${heroArt(me)}</div><div class="col">${[1, 2, 4].map(slotTile).join("")}</div></div>
       <div class="row" style="margin-bottom:9px"><button type="button" class="btn sm grow ${better ? "gold" : "dim"}" data-best ${better ? "" : "disabled"}>가장 좋은 장비 착용</button><button type="button" class="btn sm grow" data-junk ${junk.length ? "" : "disabled"}>한꺼번에 팔기</button></div>
       <div class="scroll-x" style="margin-bottom:7px">${[["power", "전투력순"], ["rarity", "등급순"], ["new", "최근순"]].map(([k, n]) => `<button type="button" class="chip ${view.sort === k ? "on" : ""}" data-sort="${k}">${n}</button>`).join("")}</div>
@@ -658,9 +658,16 @@
     });
   }
   function junkBox() {
-    const list = junkList();
-    modal(`<h2>한꺼번에 팔기</h2><p>지금 장비보다 약한 일반 · 고급 장비 ${list.length}개를 팔아요.</p><div class="loot">${list.slice(0, 12).map((i) => tile(i, "disabled")).join("")}${list.length > 12 ? `<p class="muted" style="align-self:center">외 ${list.length - 12}개</p>` : ""}</div><div class="btns"><button class="btn dim" data-do="close">그만두기</button><button class="btn gold" data-do="yes">${num(list.reduce((a, i) => a + i.price, 0))}골드 받기</button></div>`,
-      { yes: async () => { const d = await act("sell", { ids: list.map((i) => i.id) }); if (d) { sound("coin"); toast(`${d.n}개를 팔아 골드 +${num(d.gold)}`); closeModal(); } } });
+    let rare = false; // 희귀까지 파는 것은 창을 열 때마다 직접 켜야 한다
+    const list = () => junkList(rare ? 2 : 1), n = junkList(2).length - junkList(1).length;
+    const body = () => {
+      const l = list();
+      return `<h2>한꺼번에 팔기</h2><p>지금 장비보다 약한 일반 · 고급${rare ? ` · <b style="color:${B.rarities[2].color}">희귀</b>` : ""} 장비 ${l.length}개를 팔아요. 잠근 장비와 세트 장비는 팔지 않아요.</p>${n ? `<button type="button" class="chip ${rare ? "on" : ""}" data-do="rare" aria-pressed="${rare}">희귀 ${n}개도 함께 팔기 ${rare ? "켜짐" : "꺼짐"}</button>` : ""}<div class="loot">${l.slice().sort((a, b) => b.r - a.r).slice(0, 12).map((i) => tile(i, "disabled")).join("")}${l.length > 12 ? `<p class="muted" style="align-self:center">외 ${l.length - 12}개</p>` : ""}</div><div class="btns"><button class="btn dim" data-do="close">그만두기</button><button class="btn gold" data-do="yes" ${l.length ? "" : "disabled"}>${num(l.reduce((a, i) => a + i.price, 0))}골드 받기</button></div>`;
+    };
+    modal(body(), {
+      rare: () => { rare = !rare; repaint(body()); },
+      yes: async () => { const d = await act("sell", { ids: list().map((i) => i.id) }); if (d) { sound("coin"); toast(`${d.n}개를 팔아 골드 +${num(d.gold)}`); closeModal(); } },
+    });
   }
 
   // 랭킹
