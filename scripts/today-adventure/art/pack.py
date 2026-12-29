@@ -78,9 +78,10 @@ if __name__ == "__main__":
                 m = pack("hero-" + n, {f[:-4]: os.path.join(d, f) for f in fs}, F, True)
                 json.dump(m, open(os.path.join(DST, f"hero-{n}.json"), "w"), separators=(",", ":"))
     if "mobs" in what:
-        NEW = ("berryslime", "poisonshroom", "hornrabbit", "fox", "mossgolem", "goldbug", "crystalbat", "miner", "vampbat", "swampzombie", "wraith", "boneking", "lavabug", "hellhound", "ashmage", "firedrake", "goldslime", "frostdrake", "moonwolf", "holygolem")
-        BIG = ("kingslime", "crystalgolem", "lich", "ifrit", "elderdragon")
-        for n in os.environ.get("ONLY", "").split() or ("slime", "mushroom", "rabbit", "wolf", "bat", "bug", "ironguard", "golem", "zombie", "skeleton", "ghost", "cursed", "fireslime", "firebat", "fireknight", "lavagolem", "babydragon", "dragonguard", "ancient", "darkknight", *NEW, *BIG, *(f"{k}{i}" for k in "er" for i in range(1, 21))):
+        NEW = ("berryslime", "poisonshroom", "hornrabbit", "fox", "mossgolem", "goldbug", "crystalbat", "miner", "vampbat", "swampzombie", "wraith", "boneking", "lavabug", "hellhound", "ashmage", "firedrake", "goldslime", "frostdrake", "moonwolf", "holygolem",
+               "cloudling", "skybird", "windy", "skyray", "yeti", "icecrab", "snowflake", "penguin", "starjelly", "clockwork", "voideye", "comet")
+        BIG = ("kingslime", "crystalgolem", "lich", "ifrit", "elderdragon", "stormking", "frostking", "starwhale")
+        for n in os.environ.get("ONLY", "").split() or ("slime", "mushroom", "rabbit", "wolf", "bat", "bug", "ironguard", "golem", "zombie", "skeleton", "ghost", "cursed", "fireslime", "firebat", "fireknight", "lavagolem", "babydragon", "dragonguard", "ancient", "darkknight", *NEW, *BIG, *(f"{k}{i}" for k in "er" for i in range(1, 33))):
             d = os.path.join(SRC, n)
             big = n in BIG
             m = pack(n, {f[:-4]: os.path.join(d, f) for f in frames(d)}, foot(470, 22, .75, 128) if big else foot(304, 22, .45, 80), width=2048 if big else 1024)
@@ -119,7 +120,7 @@ if __name__ == "__main__":
         q = a[..., :3] * v; q = np.where(q > .8, .8 + (1 - np.exp(-(q - .8) * 3)) * .2, q)
         return Image.fromarray((np.dstack([np.clip(q, 0, 1), a[..., 3]]) * 255).astype("u1"))
     for name in what:  # 사냥터 한 곳: mine1 ~ temple4
-        if not re.match(r"(forest|mine|crypt|lava|temple)\d$", name): continue
+        if not re.match(r"(forest|mine|crypt|lava|temple|sky|ice|star)\d$", name): continue
         E = os.path.join(HERE, "out", name); w = json.load(open(f"{E}/{name}.json"))
         w["frames"] = pack(name + "-props", {os.path.basename(f)[:-4]: f for f in glob.glob(E + "/*.png") if "ground" not in f and "deep" not in f}, foot(512, 38, 1.5, 80), width=1024)
         def one(f):

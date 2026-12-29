@@ -12,7 +12,7 @@ const T = (j) => fetch("http://127.0.0.1:3457/__test", { method: "POST", body: J
 const sql = (q, ...args) => T({ sql: q, args });
 
 (async () => {
-  const br = await chromium.launch({ channel: "chrome", args: ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"] });
+  const br = await chromium.launch({ channel: "chrome", args: ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist", "--mute-audio"] });
   const open = async (w, h, ctx, story, job = 0) => {
     const ctxGiven = ctx;
     ctx = ctx || (await br.newContext({ viewport: { width: w, height: h }, isMobile: w < 600, hasTouch: w < 600 }));
@@ -77,7 +77,7 @@ const sql = (q, ...args) => T({ sql: q, args });
       if (process.env.SHOT) await p.screenshot({ path: `scratch/adventure/area-${w}.png` });
       await p.click('[data-do="world"]'); await p.waitForTimeout(200);
       const inside = await p.evaluate(() => { const box = document.querySelector(".modal-box").getBoundingClientRect(); return [...document.querySelectorAll(".pin")].every((e) => { const r = e.getBoundingClientRect(); return r.left >= box.left && r.right <= box.right && e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }); });
-      ok((await p.locator(".pin").count()) === 6 && inside && /지금 여기/.test(await p.textContent(".pin.here")), `${w}: 지도에 여섯 곳 · 지금 자리 · 서로 안 가림`);
+      ok((await p.locator(".pin").count()) === 9 && inside && /지금 여기/.test(await p.textContent(".pin.here")), `${w}: 지도에 아홉 곳 · 지금 자리 · 서로 안 가림`);
       await p.click('.pin[data-z="1"]'); ok(/레벨 10부터/.test(await p.textContent(".wm-info")) && (await p.isDisabled('[data-do="go"]')), `${w}: 잠긴 지역은 이유를 알려 주고 못 감`);
       if (process.env.SHOT) await p.screenshot({ path: `scratch/adventure/map-${w}.png` }); 
       ok(await p.evaluate(() => { const b = document.querySelector("#modal .x"), r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }), `${w}: ✕ 가 눌리는 자리`);
@@ -124,8 +124,8 @@ const sql = (q, ...args) => T({ sql: q, args });
       let n = 0; for (let i = 0; i < 40 && !n; i++) { await p.waitForTimeout(700); await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); n = ((await sql("select elites, rares from adventure.explore where user_id=$1 and field=4", c.user_id))[0] || {})[k === 1 ? "elites" : "rares"]; }
       ok(n >= 1, `${k === 1 ? "정예" : "희귀"} 몬스터를 직접 잡으면 서버에 기록 (${n})`); await p.evaluate(() => clearInterval(window.__h)); await shut(p);
     }
-    await p.evaluate(() => (document.querySelector('[data-fold="bot"][aria-expanded="false"]') || { click() {} }).click()); await p.waitForTimeout(350); await p.click('[data-tab="bag"]'); await p.locator("#panel button", { hasText: "도감" }).first().click(); await p.click('[data-page="7"]'); await p.click('[data-bk="4"]'); await p.waitForTimeout(400);
-    ok(/몬스터 도감 \d+ \/ 120/.test(await p.textContent("#panel")) && /폐광 입구 · 정예 [1-9]/.test(await p.textContent("#panel")) && (await p.locator("#panel .book figure").count()) === 6 && (await fits(p)), "몬스터 도감: 사냥터 고르기 · 잡은 기록");
+    await p.evaluate(() => (document.querySelector('[data-fold="bot"][aria-expanded="false"]') || { click() {} }).click()); await p.waitForTimeout(350); await p.click('[data-tab="bag"]'); await p.locator("#panel button", { hasText: "도감" }).first().click(); await p.click('[data-page="10"]'); await p.click('[data-bk="4"]'); await p.waitForTimeout(400);
+    ok(/몬스터 도감 \d+ \/ 192/.test(await p.textContent("#panel")) && /잊혀진 광산.*정예 [1-9]/.test(await p.textContent("#panel")) && (await p.locator("#panel .book figure").count()) === 6 && (await fits(p)), "몬스터 도감: 사냥터 고르기 · 잡은 기록");
     if (process.env.SHOT) await p.screenshot({ path: "scratch/adventure/fields-codex.png" });
     ok(!p.errs.length, "오류 없음 " + p.errs.join(" | ")); await p.close();
   }
@@ -136,7 +136,7 @@ const sql = (q, ...args) => T({ sql: q, args });
     const at = () => p.evaluate(() => { const s = ADV_STAGE.scene; return { place: s.place, mode: s.mode, x: s.hero.x, y: s.hero.y, n: s.mobs.length }; });
     const walk = (to) => p.evaluate((z) => { const s = ADV_STAGE.scene, e = s.exits.find((q) => q.to === z); Object.assign(s.hero, s.near(e.x, e.y - Math.sign(e.y) * 2.4)); s.stay = null; s.walkTo(e); }, to);
     const be = (n) => p.waitForFunction((k) => ADV_STAGE.scene.place === k && ADV_STAGE.scene.mode !== "idle", n, { timeout: 15000 }).then(() => 1, () => 0);
-ok(await p.evaluate(async () => { const s = ADV_STAGE.scene; for (const [i, f] of ADV_BALANCE.fields.entries()) { const m = await s.build(["forest", "mine", "crypt", "lava", "temple"][f.zone] + (f.spot + 1)); if (m.exits.map((e) => e.to).join() !== (i === 19 ? "18" : `${i - 1},${i + 1}`)) return false; } return true; }), "사냥터 스무 곳이 모두 앞뒤로 이어짐"); await reload(p); await shut(p);
+ok(await p.evaluate(async () => { const s = ADV_STAGE.scene; for (const [i, f] of ADV_BALANCE.fields.entries()) { const m = await s.build(["forest", "mine", "crypt", "lava", "temple", "sky", "ice", "star"][f.zone] + (f.spot + 1)); if (m.exits.map((e) => e.to).join() !== (i === 31 ? "30" : `${i - 1},${i + 1}`)) return false; if (m.cells.length < 4500) return false; } return true; }), "사냥터 서른두 곳이 모두 앞뒤로 이어지고 걸을 땅이 넓음"); await reload(p); await shut(p);
     await p.click("#ribbon"); const b = await p.locator("#area").boundingBox(); await p.mouse.click(b.x + b.width / 2, b.y + b.height * 0.22);
     ok(await be("forest1"), "마을 지도에서 문을 누르면 걸어 나가 햇살 초원에 도착");
     await p.waitForFunction(() => ADV_STAGE.scene.mobs.length >= 3); const a0 = await at();
@@ -382,19 +382,20 @@ ok(await p.evaluate(async () => { const s = ADV_STAGE.scene; for (const [i, f] o
   }
 
   async function boss(D, manual) {
-    const p = await open(390, 780, null, false, D);
+    const p = await open(390, 780, null, false, D % 5);
     await shut(p);
-    const c = await row(p), lv = [10, 25, 40, 55, 70][D];
+    const c = await row(p), lv = [10, 25, 40, 55, 70, 80, 90, 100][D];
     await sql(`update adventure.characters set level=${lv}, skills='{7,7,6,6}', floors=${D * 10 + 9} where user_id=$1`, c.user_id);
     for (let d = 0; d <= D; d++) await sql(`insert into adventure.dungeon_records(user_id,dungeon,best_floor,day) values ($1,${d},${d < D ? 10 : 9},null)`, c.user_id);
     for (let s = 0; s < 36; s++) await sql(`select adventure.give_item($1,${D},${lv},4)`, c.user_id);
+    if (D > 4) { await sql("update adventure.characters set skills = adventure.learn(adventure.cfg(), '{8,8,8,8,8,8,8}', level) where user_id=$1", c.user_id); await sql("update adventure.inventory set plus=9 where user_id=$1", c.user_id); await sql("select adventure.item_calc(id) from adventure.inventory where user_id=$1", c.user_id); }
     await reload(p); await shut(p);
     await p.click('[data-tab="bag"]'); await p.click("[data-best]"); await p.waitForTimeout(500); await shut(p);
     await p.click('[data-tab="hunt"]'); await p.click("#ribbon"); await p.click('[data-do="world"]'); await p.click(`.pin[data-z="${D}"]`); ok(/던전의 왕/.test(await p.textContent(".wm-info")) && !(await p.isDisabled('[data-do="go"]')), "지도에서 지역 고르기"); await p.click('[data-do="go"]');
-    const land = ["forest", "mine", "crypt", "lava", "temple"][D] + 1;
+    const land = ["forest", "mine", "crypt", "lava", "temple", "sky", "ice", "star"][D] + 1;
     await p.waitForFunction((n) => { const s = ADV_STAGE.scene; return s.place === n && s.mode === "hunt" && s.mobs.length >= 9; }, land); await unfold(p);
     ok((await row(p)).zone === D, `${D + 1}지역으로 옮겨 사냥`);
-    ok(await p.evaluate((d) => { const s = ADV_STAGE.scene; return s.mobs.every((m) => ADV_BALANCE.mobs[m.id].zone === d && s.open(m.home.x, m.home.y)) && Object.keys(s.maps).filter((k) => k !== "town").length === 1 && document.querySelectorAll(".field-sk [data-k]").length === 4; }, D), `${D + 1}지역 땅 · 몬스터 · 스킬 단추 (떠난 지역은 내려놓음)`);
+    ok(await p.evaluate((d) => { const s = ADV_STAGE.scene; return s.mobs.every((m) => ADV_BALANCE.mobs[m.id].zone === d && s.open(m.home.x, m.home.y)) && Object.keys(s.maps).filter((k) => k !== "town").length === 1 && document.querySelectorAll(".field-sk [data-k]").length === (d > 4 ? 7 : 4); }, D), `${D + 1}지역 땅 · 몬스터 · 스킬 단추 (떠난 지역은 내려놓음)`);
     await p.click("[data-auto]"); ok(await p.waitForFunction(() => +document.querySelector("#pend").textContent.replace(/\D/g, "") > 0, null, { timeout: 40000 }).then(() => 1, () => 0), `${D + 1}지역 자동 사냥으로 몬스터를 잡음`);
     if (process.env.SHOT) await p.screenshot({ path: `scratch/adventure/z${D}-hunt.png` });
     await p.click('[data-tab="dungeon"]'); await p.click(`[data-d="${D}"]`);
@@ -459,7 +460,7 @@ ok(await p.evaluate(async () => { const s = ADV_STAGE.scene; for (const [i, f] o
     for (const p of [a, b]) { ok(!p.errs.length, "오류 없음 " + p.errs.join(" | ")); await p.context().close(); }
   }
 
-  /** 함께 보스 잡기: 두 사람이 따로 싸워 같은 체력을 깎고 · 둘 다 보상 */
+  /** (보스 체력은 서버에 남으니 개발 서버를 새로 켜고 한 번만) 함께 보스 잡기: 두 사람이 따로 싸워 같은 체력을 깎고 · 둘 다 보상 */
   async function raid() {
     const [a, b] = await Promise.all([open(360, 640), open(1280, 760, null, false, 1)]); await shut(a); await shut(b);
     await unfold(a); await a.click('[data-go="raid"]'); await a.waitForSelector(".raid"); await a.waitForTimeout(400);
@@ -516,9 +517,9 @@ ok(await p.evaluate(async () => { const s = ADV_STAGE.scene; for (const [i, f] o
     // 막기: 전사는 줄이고, 궁수는 피하고, 마법사는 보호막이 대신 맞는다
     const g = await p.evaluate(async () => {
       const s = ADV_STAGE.scene, m = s.mobs.find((o) => !o.dead), pow = ADV_BALANCE.mobs[m.id], keep = pow.atk; let miss = 0;
-      const d = s.dodge; s.dodge = function () { miss++; };
+      const d = s.dodge; s.dodge = function () { miss++; }; const ex = s.ex; s.ex = (k) => (k === "eva" ? 0 : ex.call(s, k)); // 장비 옵션의 우연한 회피는 빼고 막기만 잰다
       pow.atk = 60; s.sk.guard = 1e6; s.sk.shield = 0.02; const h0 = ADV_STAGE.hp(); for (let i = 0; i < 60; i++) s.hurt(m);
-      const r = { miss, drop: h0 - ADV_STAGE.hp(), left: s.sk.shield, guard: s.sk.guard }; s.dodge = d; s.sk.guard = 0; pow.atk = keep; return r;
+      const r = { miss, drop: h0 - ADV_STAGE.hp(), left: s.sk.shield, guard: s.sk.guard }; s.dodge = d; s.ex = ex; s.sk.guard = 0; pow.atk = keep; return r;
     });
     ok(j === 1 ? g.miss > 10 && g.miss < 50 : g.miss === 0, `막기: ${["줄이기", "피하기", "보호막", "줄이기", "맞받아치기"][j]} ${JSON.stringify(g)}`);
     if (j === 2) ok(g.left <= 0 && g.guard === 0, "보호막은 정해진 만큼 맞으면 깨짐");
@@ -568,7 +569,7 @@ ok(await p.evaluate(async () => { const s = ADV_STAGE.scene; for (const [i, f] o
     ok(!p.errs.length, "오류 없음 " + p.errs.join(" | ")); await p.close();
   }
 
-  const jobs = { basics, junk, late0: () => late(0), late1: () => late(1), late2: () => late(2), late3: () => late(3), late4: () => late(4), village, folds, map, fields, roads, skills, network, social, leave, meet, raid, boss0: () => boss(0, true), boss1: () => boss(1), boss2: () => boss(2), boss3: () => boss(3), boss4: () => boss(4) };
+  const jobs = { basics, junk, late0: () => late(0), late1: () => late(1), late2: () => late(2), late3: () => late(3), late4: () => late(4), village, folds, map, fields, roads, skills, network, social, leave, meet, raid, boss0: () => boss(0, true), boss1: () => boss(1), boss2: () => boss(2), boss3: () => boss(3), boss4: () => boss(4), boss5: () => boss(5), boss6: () => boss(6), boss7: () => boss(7) };
   // 시계를 앞으로 돌리는 basics 가 다른 점검의 시간을 흔들지 않게 먼저, 나머지는 함께
   const only = process.argv.slice(2); // 이름을 주면 그 점검만: node test-today-adventure.js skills village
   const run = (k) => { const l = []; return mine.run(l, jobs[k]).catch((e) => ok(false, `${k} 중단: ${e.message.split("\n").slice(0, 4).join(" ")}`)).finally(() => Promise.all(l.map((p) => p.close().catch(() => {})))); };

@@ -40,13 +40,20 @@
     frostdrake: { v: 1.7, r: 1.1, h: 96, fx: "puff", tint: 0x9fe0ff, sh: 0.9 }, holygolem: { v: 0.9, r: 1.2, h: 116, fx: "puff", tint: 0xffe8a0, sh: 1.2 },
     crystalgolem: { v: 1, r: 1.8, h: 218, fx: "puff", tint: 0x8fe4ff, sh: 2.8 }, lich: { v: 1, r: 1.8, h: 250, fx: "puff", tint: 0x7dffb0, sh: 2.0 },
     ifrit: { v: 1, r: 1.8, h: 262, fx: "drop", tint: 0xff8a2a, sh: 2.1 }, elderdragon: { v: 1, r: 1.9, h: 215, fx: "claw", tint: 0xffe27a, sh: 3.0 },
+    cloudling: { v: 1.2, r: 1.0, h: 70, fx: "puff", tint: 0xffffff, sh: 0.8 }, skybird: { v: 2.4, r: 1.05, h: 84, fx: "leaf", tint: 0x9fe0ff, sh: 0.75 },
+    windy: { v: 2.0, r: 1.0, h: 80, fx: "puff", tint: 0xc8ffe8, sh: 0.7 }, skyray: { v: 1.7, r: 1.1, h: 78, fx: "claw", tint: 0xffe27a, sh: 0.9 },
+    yeti: { v: 1.4, r: 1.15, h: 68, fx: "puff", tint: 0xe8f6ff, sh: 0.9 }, icecrab: { v: 1.1, r: 1.1, h: 64, fx: "claw", tint: 0x9fe4ff, sh: 0.95 },
+    snowflake: { v: 1.6, r: 1.0, h: 74, fx: "puff", tint: 0xd8f4ff, sh: 0.6 }, penguin: { v: 1.7, r: 1.05, h: 76, fx: "claw", tint: 0xc8e0ff, sh: 0.65 },
+    starjelly: { v: 1.4, r: 1.0, h: 70, fx: "drop", tint: 0xd0a8ff, sh: 0.6 }, clockwork: { v: 1.2, r: 1.1, h: 68, fx: "claw", tint: 0xffe08a, sh: 0.8 },
+    voideye: { v: 1.5, r: 1.05, h: 68, fx: "puff", tint: 0xff9ae0, sh: 0.7 }, comet: { v: 2.6, r: 1.05, h: 78, fx: "drop", tint: 0xffc06a, sh: 0.65 },
+    stormking: { v: 1, r: 1.9, h: 220, fx: "leaf", tint: 0x9fe0ff, sh: 2.9 }, frostking: { v: 1, r: 1.8, h: 252, fx: "puff", tint: 0xc8f0ff, sh: 2.2 }, starwhale: { v: 1, r: 1.9, h: 262, fx: "drop", tint: 0xc8a8ff, sh: 2.6 },
   };
   // 정예(e) · 희귀(r) 몬스터는 이 몬스터처럼 움직인다. 키는 그림에서 잰다
-  const LIKE = { e: "rabbit mushroom wolf golem skeleton golem skeleton golem zombie skeleton ironguard cursed golem wolf fireknight ashmage golem wolf dragonguard darkknight".split(" "), r: "slime mushroom rabbit fox bat bug ironguard bug ghost bat ghost skeleton fireslime firebat babydragon bug slime babydragon babydragon ancient".split(" ") };
+  const LIKE = { e: "rabbit mushroom wolf golem skeleton golem skeleton golem zombie skeleton ironguard cursed golem wolf fireknight ashmage golem wolf dragonguard darkknight skybird cloudling golem windy penguin icecrab yeti ironguard comet clockwork voideye darkknight".split(" "), r: "slime mushroom rabbit fox bat bug ironguard bug ghost bat ghost skeleton fireslime firebat babydragon bug slime babydragon babydragon ancient cloudling skyray windy skybird yeti snowflake crystalbat penguin starjelly clockwork voideye comet".split(" ") };
   const kindOf = (art, f) => KIND[art] || { ...KIND[LIKE[art[0]][art.slice(1) - 1]], h: -f["idle-0-0"][5] };
   // 사냥터 이름(지역 순서)과 그곳의 공기: 떨어지는 잎 · 떠다니는 빛 · 등불 · 가운데 기념물 · 햇살 · 땅 밖의 바탕색
   // 땅 이름 = 지역 이름 + 번호 (mine1 …). 지역마다 사냥터가 넷이다
-  const AREA = ["forest", "mine", "crypt", "lava", "temple"];
+  const AREA = ["forest", "mine", "crypt", "lava", "temple", "sky", "ice", "star"];
   const areaOf = (zone, spot = 0) => AREA[zone] + (spot + 1), zoneOf = (name) => AREA.indexOf(name.slice(0, -1)), fieldOf = (name) => zoneOf(name) * 4 + +name.slice(-1) - 1, airOf = (name) => AIR[name] || AIR[name.slice(0, -1)];
   const AIR = {
     forest: { bg: 0x3f7a4a, leaf: 0xffffff, dust: [0xfff3b0, 0xffffff], lamp: 0xffd070, gem: 0x7ff0ff, ray: 1 },
@@ -54,6 +61,9 @@
     crypt: { bg: 0x34404e, leaf: 0xb49ae8, dust: [0x9fffb8, 0xc8b0ff], lamp: 0x7fffb0, gem: 0x7fffb0, ray: 0.35 },
     lava: { bg: 0x2a2028, leaf: 0, dust: [0xff9a3a, 0xffd86a], lamp: 0xffa040, gem: 0xff9a3a, ray: 0.35 },
     temple: { bg: 0xb8ab90, leaf: 0xffe6a0, dust: [0xfff0a0, 0xffffff], lamp: 0xbff6ff, gem: 0xffe08a, ray: 1.3 },
+    sky: { bg: 0x8ec8ea, leaf: 0xffffff, dust: [0xffffff, 0xc8f0ff], lamp: 0xffe6a0, gem: 0x9ff0ff, ray: 1.2 },
+    ice: { bg: 0xa8cfe6, leaf: 0xffffff, dust: [0xffffff, 0xbfeaff], lamp: 0xbff0ff, gem: 0x8fe8ff, ray: 0.7 },
+    star: { bg: 0x1c1838, leaf: 0xc8a8ff, dust: [0xffe9a0, 0xc8a8ff], lamp: 0xc8b0ff, gem: 0xffd0ff, ray: 0.3 },
   };
   AIR.town = AIR.forest;
 
@@ -356,8 +366,12 @@
       for (let h = 0; h < q.length; h++) { const k = q[h]; for (const o of [1, -1, W, -W, W + 1, W - 1, -W + 1, -W - 1]) { const n = k + o; if (this.free[n] && d[n] < 0 && (abs(o) === 1 || abs(o) === W || (this.free[k + (o > 0 ? W : -W)] && this.free[k + o - (o > 0 ? W : -W)]))) { d[n] = d[k] + 1; if (n === stop) return d; q.push(n); } } }
       return d;
     }
-    /** 광장에서 걸어갈 수 없는 칸은 막는다 */
-    keepOneIsland() { const [i, j] = this.cell(0, -3), d = this.flood(j * this.gw + i); for (let k = 0; k < d.length; k++) if (d[k] < 0) this.free[k] = 0; this.cells = []; this.free.forEach((v, k) => v && this.cells.push(k)); }
+    /** 가장 넓은 땅 하나만 남기고, 거기서 걸어갈 수 없는 칸은 막는다 (광장 한가운데가 돌이어도 된다) */
+    keepOneIsland() {
+      let best = [], left = this.free.slice();
+      left.forEach((v, k) => { if (!v || !left[k]) return; const on = []; this.flood(k).forEach((d, n) => { if (d >= 0) { left[n] = 0; on.push(n); } }); if (on.length > best.length) best = on; });
+      this.free.fill(0); best.forEach((k) => (this.free[k] = 1)); this.cells = best;
+    }
     clear(a, b) { const n = Math.ceil(hypot(b.x - a.x, b.y - a.y) / 0.2); for (let i = 1; i <= n; i++) if (!this.open(a.x + ((b.x - a.x) * i) / n, a.y + ((b.y - a.y) * i) / n)) return false; return true; }
     near(x, y) { let best = null, bd = 1e9; for (const k of this.cells) { const s = this.spot(k), d = hypot(s.x - x, s.y - y); if (d < bd) { bd = d; best = s; } } return best; }
     route(a, b) {
@@ -1003,7 +1017,9 @@
       await this.ready;
       this.clearMobs();
       this.mode = "fight";
-      await this.enter(areaOf(zone < 5 ? zone : (battle.run.floor - 1) % 5, zone < 5 ? floor(((battle.run.floor || 10) - 1) / 3) : (battle.run.floor - 1) % 4)); // 함께 보스(0층)는 보스 방 · 탑은 층마다 다른 곳
+      // 함께 보스(0층)와 주간 보스(12)는 보스 방 · 탑(10)은 층마다 다른 곳 · 특별 탐험(11)은 나오는 몬스터가 사는 곳
+      const n = battle.run.floor, zones = B.zones.length, home = B.mobs[battle.waves[0][0].m]?.field;
+      await this.enter(zone < zones ? areaOf(zone, floor(((n || 10) - 1) / 3)) : zone === 10 ? areaOf((n - 1) % zones, (n - 1) % 4) : zone === 11 ? areaOf(home >> 2, home & 3) : areaOf(n - 1, 3));
       if (battle.over) return; // 길을 여는 사이에 나갔다
       this.target = null; this.keys = {};
       const f = (this.fb = { b: battle, acc: 0, onEnd, hold: 0.7, until: 0, hitAt: 0 }), A = this.arena, H = this.hero;
@@ -1022,7 +1038,7 @@
       this.old = old.filter((m) => m.dead || m.doomed); // 쓰러지는 모습은 끝까지 보여 준다
       old.forEach((m) => (m.dead || m.doomed ? this.time.delayedCall(1100, () => m.destroy()) : m.destroy()));
       const n = ms.length, at = [];
-      for (let i = 0; i < n; i++) at.push(ms[i].boss ? [1.25, 0] : n === 1 ? [0.45, 0] : [[0.45, -0.28], [0.95, 0.75], [1.65, -0.35]][i]);
+      for (let i = 0; i < n; i++) at.push(ms[i].boss ? [1.25, 0] : ms[0].boss ? [0.4, i === 1 ? 0.95 : -0.95] : n === 1 ? [0.45, 0] : [[0.45, -0.28], [0.95, 0.75], [1.65, -0.35]][i]);
       const list = await Promise.all(ms.map((s, i) => this.mob(s.m, A.x + at[i][0], A.y + at[i][1])));
       if (gen !== this.gen || this.fb !== f) return list.forEach((m) => m.destroy());
       list.forEach((m, i) => { m.src = ms[i]; m.max = ms[i].max; m.base = { x: m.x, y: m.y }; m.look(-1, 0, true); });
@@ -1035,6 +1051,7 @@
         this.api.emit("boss", m.id);
         this.tweens.add({ targets: this.dark, alpha: 0.55, duration: 350, yoyo: true, hold: 1500 });
         this.tweens.add({ targets: m, z: 0, delay: 500, duration: 420, ease: "Quad.In", onComplete: () => { if (!m.im.active) return; this.cameras.main.shake(520, 0.016); this.em.puff.explode(30, m.sx, m.sy); this.em.leaf.explode(30, m.sx, m.sy - 20); this.boom(m.sx, m.sy - 70, 2.2); m.play("hit", 0.5); } });
+        list.slice(1).forEach((o) => o.alpha(0)); // 부르기 전의 동료는 보이지 않는다
       } else list.forEach((m) => { m.x += 3.6; m.path = [{ ...m.base }]; });
     }
     stepFight(dt) {
@@ -1050,11 +1067,13 @@
       for (const e of b.ev.splice(0)) this.event(e);
       let charge = null;
       for (const m of this.mobs) {
+        if (m.src.wait) { m.alpha((m.a = 0)); m.hp = 0; continue; }
         if (m.a < 1 && !m.dead) m.alpha((m.a = min(1, m.a + dt * 4)));
         if (m.dead) continue;
         if (m.path.length) this.walk(m, dt, 4.2); else if (!m.busy) { m.look(-1, 0, true); m.play("idle", m.src.stun > 0 ? 3 : 1.1, true); }
         m.hp = m.src.hp / m.max;
         if (m.src.charge > 0) { charge = m; m.x = m.base.x + rnd(-0.03, 0.03); m.im.setTint(sin(this.t * 22) > 0 ? 0xff9a8a : 0xffffff); m.red = true; }
+        else if (m.src.wall > 0 || m.src.open > 0) { m.red = true; m.im.setTint(m.src.wall > 0 ? 0x9fc8ff : 0xfff0a0); } // 방패 · 빈틈
         else if (m.red) { m.red = false; m.x = m.base.x; m.im.setTint(m.tone); }
       }
       this.fx.warn.setVisible(!!charge);
@@ -1111,6 +1130,11 @@
       } else if (e.k === "potion") {
         this.em.spark.setParticleTint(e.s === 4 ? 0xff9a9a : 0x9ad0ff); this.em.spark.explode(20, H.sx, H.sy - 50); this.em.spark.setParticleTint(0xffffff);
         this.number(H.sx, H.sy - 128, "+" + (e.s === 4 ? e.v : floor(e.v / 10)), e.s === 4 ? "#8ff0a0" : "#9fd0ff", 30);
+      } else if (m && m.im.active && (e.k === "phase" || e.k === "wall" || e.k === "mend" || e.k === "call")) {
+        const say = { phase: ["힘을 끌어올렸다!", "#ff9a5a"], wall: ["방패!", "#9fd0ff"], mend: ["동료 회복", "#8ff0a0"], call: ["나도 있다!", "#ffe9a0"] }[e.k];
+        this.number(m.sx, m.sy - m.K.h - 20, say[0], say[1], e.k === "phase" ? 34 : 22);
+        if (e.k === "phase") { m.play("hit", 0.5); this.cameras.main.shake(320, 0.01); this.boom(m.sx, m.sy - 70, 1.8); this.em.star.explode(20, m.sx, m.sy - 70); }
+        else if (e.k !== "wall") this.em[e.k === "call" ? "puff" : "spark"].explode(16, m.sx, m.sy - 40);
       } else if (e.k === "end") {
         for (const n of ["aura", "warn", "shield"]) this.fx[n].setVisible(false);
         if (e.r === 1) { H.look(0, -1); H.play("win", 0.9); this.em.spark.explode(30, H.sx, H.sy - 60); }
@@ -1178,7 +1202,7 @@
       let tag = null;
       const roof = this.mode === "fight" ? this.cy - this.vh / 2 + (96 * this.vh) / innerHeight : -1e9, head = (m) => max(roof, m.sy - m.K.h - 14); // 큰 보스의 이름이 위쪽 시간 표시에 가리지 않게
       for (const m of this.mobs) {
-        if (m.dead || (m.boss && wait)) continue;
+        if (m.dead || (m.boss && wait) || (m.src && m.src.wait)) continue;
         if (this.mode === "fight" || m === T || m.hp < 1) bar(m.sx, head(m), m.boss ? 150 : 58, m.boss ? 12 : 7, m.hp, m.boss ? 0xff5a3c : 0xff6f7d);
         if (m === T || (this.mode === "fight" && this.mobs.length === 1)) tag = m;
       }

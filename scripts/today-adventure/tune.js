@@ -9,15 +9,16 @@ const file = path.join(__dirname, "../../games/today-adventure/balance.js");
 const B = require(file);
 const Battle = require("../../games/today-adventure/battle.js");
 
-function hero(L, plus, rarMul, job = 0) {
+function hero(L, plus, rarMul, job = 0, x = null) { // x: 레벨 70 무렵이면 갖추는 특성 · 연구 · 펫 · 도감의 몫
   const s = { atk: 10 + (L - 1) * 3, def: 5 + (L - 1) * 2, hp: 100 + (L - 1) * 22, crit: 50, aspd: 100 };
   for (const sl of B.slots) for (const k in sl.main) s[k] += Math.floor(((sl.main[k][0] + sl.main[k][1] * L) * rarMul * (100 + 8 * plus)) / 100000);
   s.atk += Math.floor(L * 0.5); s.def += Math.floor(L * 0.5); s.hp += L * 3;
   const J = B.jobs[job]; // schema.sql 의 calc 와 같은 식
   for (const k in J.stat) s[k] = Math.floor((s[k] * J.stat[k]) / 100);
+  if (x) { s.x = x; s.atk = Math.floor((s.atk * (1000 + x.atkp)) / 1000); s.def = Math.floor((s.def * (1000 + x.defp)) / 1000); s.hp = Math.floor((s.hp * (1000 + x.hpp)) / 1000); }
   s.job = job; s.crit = Math.min(600, s.crit + J.crit); s.aspd = Math.min(200, s.aspd);
   const sk = J.skills.map((k) => (L >= k.minLevel ? Math.min(10, 1 + Math.floor(L / 6)) : 0));
-  const power = Math.floor(Math.floor(Math.floor((s.atk * 4 * s.aspd) / 100) * (1000 + Math.floor((s.crit * 7) / 10)) / 1000) + s.def * 3 + Math.floor(s.hp / 2) + (sk.reduce((a, b) => a + b) - 1) * (10 + L));
+  const power = Math.floor(Math.floor(Math.floor((s.atk * 4 * s.aspd) / 100) * (1000 + Math.floor((s.crit * 7) / 10)) / 1000 * (x ? 1 + x.skd / 2000 + x.boss / 3000 : 1)) + s.def * 3 + Math.floor(s.hp / 2) + (sk.reduce((a, b) => a + b) - 1) * (10 + L));
   return { stats: s, skills: sk, power };
 }
 function rate(h, floor, auto = true, n = 40) {
@@ -68,16 +69,16 @@ for (const f of B.floors) {
   let hit = null;
   for (let q = 0; q <= 60 && !hit; q++) {
     const L = Math.max(1, Math.min(B.maxLevel, f.lv - 9 + Math.floor(q / 4)));
-    const h = hero(L, Math.min(10, (q % 4) * 1 + Math.floor(L / 12) + Math.max(0, Math.floor((q - 20) / 6))), f.lv < 8 ? 105 : 125);
+    const deep = f.d > 4, h = hero(L, deep ? Math.min(10, 6 + Math.floor(q / 6)) : Math.min(10, (q % 4) * 1 + Math.floor(L / 12) + Math.max(0, Math.floor((q - 20) / 6))), deep ? 160 : f.lv < 8 ? 105 : 125, 0, deep ? { atkp: 150, defp: 120, hpp: 150, skd: 100, boss: 100 } : null);
     const [w, sec] = rate(h, f);
     if (w >= 0.65) hit = { L, p: h.power, w, sec, no: rate(h, f, false, 20)[0] };
   }
   out.push(hit ? hit.p : 0);
   console.log(`${f.d + 1}-${f.f}`.padEnd(5), hit ? `Lv${hit.L} 전투력 ${hit.p} 승률 ${hit.w} ${hit.sec.toFixed(0)}초 · 스킬 안 쓰면 ${hit.no}` : "못 깸");
 }
-for (let i = 1; i < 50; i++) out[i] = Math.max(out[i], out[i - 1] + 5);
+for (let i = 1; i < out.length; i++) out[i] = Math.max(out[i], out[i - 1] + 5);
 if (process.argv.includes("--write")) {
-  const s = fs.readFileSync(file, "utf8").replace(/const floorPower = \[[\s\S]*?\];/, `const floorPower = [\n${[0, 1, 2, 3, 4].map((d) => "    " + out.slice(d * 10, d * 10 + 10).join(", ") + ",").join("\n")}\n  ];`);
+  const s = fs.readFileSync(file, "utf8").replace(/const floorPower = \[[\s\S]*?\];/, `const floorPower = [\n${B.dungeons.map((_, d) => "    " + out.slice(d * 10, d * 10 + 10).join(", ") + ",").join("\n")}\n  ];`);
   fs.writeFileSync(file, s);
   console.log("balance.js 에 적음");
 }

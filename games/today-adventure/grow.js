@@ -4,10 +4,10 @@
  */
 window.ADV_GROW = (K) => {
   "use strict";
-  const { B, STAGE, NET, SPR, esc, num, short, ic, act, modal, toast, sound, tile, view } = K, G = B.grow;
+  const { B, STAGE, NET, SPR, esc, num, short, ic, act, modal, toast, sound, tile, view } = K, G = B.grow, A = window.ADV_ART;
   const me = () => K.me;
   const on = (k = "forge") => !!me() && me().level >= G.open[k];
-  const FXN = { atkp: "공격력", defp: "방어력", hpp: "체력", crit: "치명타 확률", cdmg: "치명타 피해", aspd: "공격 속도", skd: "스킬 피해", aoe: "모두 치는 스킬 피해", boss: "보스 피해", eva: "회피", dr: "받는 피해 감소", regen: "1초마다 체력 회복", dot: "화상 피해", gold: "골드", xp: "경험치", move: "걷는 속도", thorn: "맞으면 되돌려 주기", exec: "약해진 적에게 피해" };
+  const FXN = { atkp: "공격력", defp: "방어력", hpp: "체력", crit: "치명타 확률", cdmg: "치명타 피해", aspd: "공격 속도", skd: "스킬 피해", aoe: "모두 치는 스킬 피해", boss: "보스 피해", eva: "회피", dr: "받는 피해 감소", regen: "1초마다 체력 회복", dot: "화상 피해", gold: "골드", xp: "경험치", move: "걷는 속도", mat: "사냥 재료", thorn: "맞으면 되돌려 주기", exec: "약해진 적에게 피해" };
   const val = (k, v) => (k === "aspd" ? (v / 100).toFixed(2) : +(v / 10).toFixed(1) + "%");
   const fx = (o) => Object.entries(o).map(([k, v]) => `${FXN[k]} +${val(k, v)}`).join(" · ");
   const MAT = ["dust", "crystal", "essence", "note", "petbit"];
@@ -18,7 +18,7 @@ window.ADV_GROW = (K) => {
   const cost = (m, gold) => `${mats(m, true)}${gold ? ` · <span class="${me().gold < gold ? "down" : ""}">${short(gold)}골드</span>` : ""}`;
   const bar = () => `<button type="button" class="card mats-bar" data-mats aria-label="재료 설명">${mats5()}</button>`;
   const mats5 = () => me().mats.map((n, i) => `<span><i>${ic(MAT[i])}</i>${short(n)}<small>${G.mats[i].name}</small></span>`).join("");
-  const SUB = { bag: [["", "장비"], ["forge", "대장간"], ["codex", "도감"]], hero: [["", "정보"], ["trait", "특성"], ["pet", "펫"], ["research", "연구"]] };
+  const SUB = { bag: [["", "장비"], ["forge", "대장간"], ["codex", "도감"]], hero: [["", "정보"], ["trait", "특성"], ["pet", "펫"], ["relic", "유물"], ["research", "연구"]] };
   const subs = (t) => (on() ? `<div class="seg subs">${SUB[t].map(([k, n]) => `<button type="button" class="chip ${view[t] === k ? "on" : ""} ${dot[k] && dot[k]() ? "dot" : ""}" data-sub="${t}" data-to="${k}" aria-pressed="${view[t] === k}">${n}</button>`).join("")}</div>` : "");
   const lockCard = (k, name, why) => `<div class="card" style="text-align:center"><i class="big-ic">${ic("lock")}</i><h3>${name}</h3><p>레벨 ${G.open[k]}에 열려요. 지금은 레벨 ${me().level}이에요.</p><p class="muted">${why}</p></div>`;
 
@@ -39,9 +39,22 @@ window.ADV_GROW = (K) => {
       ${opts.length ? `<div class="opts">${opts.map(([k, v]) => `<button type="button" class="${keep === k ? "on" : ""}" ${many ? `data-do="keep" data-k="${k}" aria-pressed="${keep === k}"` : "disabled"}>${FXN[k]} <b>+${val(k, v)}</b>${many ? `<small>${keep === k ? "그대로 둘게요" : "고정"}</small>` : ""}</button>`).join("")}</div>` : ""}
       ${setOf(i) ? setCard(i.set) : ""}
       ${i.plus < B.item.plusMax && i.rate < 100 ? `<button type="button" class="chip ${dust ? "on" : ""}" data-do="dust" aria-pressed="${dust}">장비 가루 ${(i.plus + 1) * G.dust.base}개로 성공 확률 +${G.dust.pct}%</button>` : ""}
+      ${preview(i)}
       <div class="btns three"><button class="btn dim sm" data-do="lock">${i.lock ? "잠금 풀기" : "잠그기"}</button>
         ${G.optN[i.r] ? `<button class="btn dim sm" data-do="reroll" ${enough(rr, rg) ? "" : "disabled"}><span>옵션 다시 뽑기<br>${cost(rr, rg)}</span></button>` : ""}
         ${worn_ || i.lock ? "" : `<button class="btn dim sm" data-do="salvage"><span>분해<br>${mats(gain(i))}</span></button>`}</div>`;
+  }
+  /** 강화하거나 초월하면 얼마나 세지는지 미리 보여 주고, 모자란 것을 알려 준다 */
+  const STAT = { atk: "공격력", def: "방어력", hp: "체력" };
+  function preview(i) {
+    const up = i.plus < B.item.plusMax, t = i.trans || 0;
+    if (!up && (!on("trans") || t >= G.trans.max)) return "";
+    const k = up ? 1 + B.item.plusPct / (100 + B.item.plusPct * i.plus) : 1 + G.trans.pct / (100 + G.trans.pct * t);
+    const l = Object.keys(B.slots[i.slot].main).filter((s) => STAT[s] && i[s]).map((s) => `${STAT[s]} ${num(i[s])} → <b class="up">약 ${num(i[s] * k)}</b>`);
+    const need = up ? [0, 0, 0, 0, 0] : [0, G.trans.crystal[t], G.trans.essence[t], 0, 0], gold = up ? i.cost : kills(G.trans.goldKills, i.lv) * (t + 1);
+    const lack = need.map((n, q) => (n > me().mats[q] ? `${G.mats[q].name} ${num(n - me().mats[q])}개 (${G.mats[q].from})` : "")).filter(Boolean);
+    if (me().gold < gold) lack.unshift(`${num(gold - me().gold)}골드`);
+    return `<div class="set"><b>${up ? `+${i.plus + 1} 강화하면` : `초월 ${t + 1}단계가 되면`}</b><small>${l.join(" · ") || "능력치가 조금 더 올라요"}</small>${lack.length ? `<small class="down">모자란 것: ${lack.join(" · ")}</small>` : ""}</div>`;
   }
   /** 강화 단추 자리: +10 이면 초월 */
   function transBtn(i) {
@@ -88,24 +101,31 @@ window.ADV_GROW = (K) => {
   const rates = (d) => d.map((p, r) => (p ? `<span style="color:${B.rarities[r].color}">${B.rarities[r].name}</span> ${p / 10}%` : "")).filter(Boolean).join(" · ");
   function odds(d) {
     const k = G.boss, row = (a, b) => `<div class="li"><div>${a}<small>${b}</small></div></div>`;
-    modal(`<h2>나올 확률</h2><div class="odds">${d != null ? row(`${B.bosses[d].name}`, `다시 이길 때 장비 ${k.itemPct}% (첫 승리는 꼭 하나)<br>${rates(k.drop[d])}<br>보스 전용 「${G.uniques[d].name}」 ${k.uniq}% · ${G.sets[d].name} 세트 ${k.set}% (희귀 이상)<br>재료 ${mats(k.mats[d])}`) : ""}
+    modal(`<h2>나올 확률</h2><div class="odds">${d != null ? row(`${B.bosses[d].name}`, `다시 이길 때 장비 ${k.itemPct}% (첫 승리는 꼭 하나)<br>${rates(k.drop[d])}<br>보스 전용 「${G.uniques[G.bossUniq[d]].name}」 ${k.uniq}% · ${G.sets[d].name} 세트 ${k.set}% (희귀 이상)<br>재료 ${mats(k.mats[d])}`) : ""}
       ${row("사냥", `한 마리마다 장비 ${B.hunt.dropPermyriad / 100}%<br>${rates(B.drop.hunt)}<br>희귀 이상은 ${G.setPct}% 확률로 그 지역 세트`)}${row("던전 1~9층", `다시 깰 때 장비 ${B.dungeon.repeatDropPct}% (첫 승리는 꼭 하나)<br>${rates(B.drop.floor)}`)}${row("무한의 탑 (5층마다)", rates(G.tower.drop))}${row("세트 만들기", rates(G.craft.drop))}</div>
       <p class="muted" style="font-size:13px">신화 장비는 아주 드물게 어둠의 지하묘지부터 나와요. 확률은 서버가 계산하고, 돈으로 살 수 있는 것은 없어요.</p>`);
   }
 
   // ── 도감 ──
   let dex = null, page = 0;
+  const TIERS = B.slots[1].names.length, zoneOfUniq = (i) => Math.max(G.bossUniq.indexOf(i), G.rareUniq.indexOf(i));
   const keyName = (k, j) => (k >= 900 ? G.uniques[k - 900].name : k >= 800 ? `${G.sets[Math.floor((k - 800) / 10)].name} ${B.slots[k % 10].name}` : `${B.rarities[k % 10].name} ${K.itemName({ slot: Math.floor(k / 10) % 10, tier: Math.floor(k / 100) }, j)}`);
   let bk = null;
-  const pages = () => `<div class="scroll-x" style="margin-bottom:8px">${["1단계", "2단계", "3단계", "4단계", "5단계", "세트", "전용 장비", "몬스터"].map((t, i) => `<button type="button" class="chip ${page === i ? "on" : ""}" data-page="${i}">${t}</button>`).join("")}</div>`;
+  const pages = () => `<div class="scroll-x" style="margin-bottom:8px">${[...B.slots[1].names.map((_, i) => `${i + 1}단계`), "세트", "전용 장비", "몬스터"].map((t, i) => `<button type="button" class="chip ${page === i ? "on" : ""}" data-page="${i}">${t}</button>`).join("")}</div>`;
   function codex() {
-    if (page === 7) { bk = bk ?? me().hunt.zone * 4 + me().hunt.spot; const met = Object.values(me().explore).reduce((n, x) => n + x[3].length, 0); return `<div class="card"><h3>몬스터 도감 ${met} / ${B.mobs.length}</h3><p class="muted">직접 잡은 몬스터가 채워져요. 자동 사냥으로 잡은 것도 세요.</p></div>${pages()}<div class="scroll-x" style="margin-bottom:8px">${B.fields.map((f, i) => `<button type="button" class="chip ${bk === i ? "on" : ""}" data-bk="${i}">${f.name}</button>`).join("")}</div><div class="card">${K.book(bk)}<p class="muted">${B.fields[bk].name} · 정예 ${num((me().explore[bk] || [0, 0])[1])}마리 · 희귀 ${num((me().explore[bk] || [0, 0, 0])[2])}마리 잡음</p></div>`; }
     if (!dex) { dex = { have: {}, firsts: [], wait: 1 }; NET.ask("codex").then((r) => { dex = r && r.ok ? r.data : null; if (dex && view.bag === "codex") K.redraw(); }); }
+    if (page === TIERS + 2) {
+      bk = bk ?? me().hunt.zone * 4 + me().hunt.spot;
+      const x = (f) => me().explore[f] || [0, 0, 0, [], 0, 0], sum = (l, v) => l.reduce((n, f) => n + v(x(f)), 0), all = B.fields.map((_, f) => f), z = bk >> 2, four = [0, 1, 2, 3].map((k) => z * 4 + k), of = (l) => l.reduce((n, f) => n + B.fields[f].mobs.length, 0), boss = (dex.boss || {})[z] || 0;
+      return `<div class="card"><h3>몬스터 도감 ${sum(all, (q) => q[3].length)} / ${B.mobs.length}</h3><p class="muted">잡은 몬스터가 채워져요. 60종과 150종을 만나면 칭호를 받아요.</p></div>${pages()}
+        <div class="scroll-x" style="margin-bottom:8px">${B.zones.map((q, i) => `<button type="button" class="chip ${z === i ? "on" : ""}" data-bk="${i * 4}">${q.name}</button>`).join("")}</div><div class="scroll-x" style="margin-bottom:8px">${four.map((f) => `<button type="button" class="chip ${bk === f ? "on" : ""}" data-bk="${f}">${B.fields[f].name}</button>`).join("")}</div>
+        <div class="card"><p><b>${B.zones[z].name}</b> · 만난 몬스터 ${sum(four, (q) => q[3].length)}/${of(four)} · 탐험 ${Math.floor(sum(four, (q) => q[5]) / 4)}%</p><p class="muted">정예 ${num(sum(four, (q) => q[1]))}마리 · 희귀 ${num(sum(four, (q) => q[2]))}마리 · 「${B.bosses[z].name}」 ${num(boss)}번 이김</p></div><div class="card">${K.book(bk, dex.mobs || {})}<p class="muted">마릿수는 도감이 새로워진 뒤부터 세어요.</p></div>`;
+    }
     const n = me().codex, at = G.codex.at, step = at.filter((v) => v <= n).length, next = at[step];
     const cell = (key, art, r, label) => { const c = dex.have[key]; return `<div class="it r${r} ${c ? "" : "empty"}" style="--c:${B.rarities[r].color}" role="img" aria-label="${keyName(key)} ${c ? `${c}번 얻음` : "아직 없음"}">${art}${dex.firsts.includes(key) ? "<em>★</em>" : ""}<b>${c ? (label || "×" + short(c)) : "?"}</b></div>`; };
-    const grid = page < 5 ? B.slots.map((s, i) => `<p class="muted">${s.names && i ? s.names[page] : B.jobs[me().job || 0].weapons[page]}</p><div class="six">${B.rarities.map((_, r) => (r === 5 && page < G.mythicTier ? "<span></span>" : cell(page * 100 + i * 10 + r, K.itemArt(i, page), r))).join("")}</div>`).join("")
-      : page === 5 ? G.sets.map((s, z) => `<p class="muted">${s.name}</p><div class="six">${B.slots.map((_, i) => cell(800 + z * 10 + i, K.itemArt(i, z), 3)).join("")}</div>`).join("")
-      : `<div class="six">${G.uniques.map((u, i) => cell(900 + i, K.itemArt(u.slot, i % 5), 4)).join("")}</div>${G.uniques.map((u, i) => `<p><b>${dex.have[900 + i] ? u.name : "???"}</b> <span class="muted">${i < 5 ? B.bosses[i].name : B.zones[i - 5].name + "의 희귀 몬스터"}에게서만 나와요</span></p>`).join("")}`;
+    const grid = page < TIERS ? B.slots.map((s, i) => `<p class="muted">${s.names && i ? s.names[page] : B.jobs[me().job || 0].weapons[page]}</p><div class="six">${B.rarities.map((_, r) => (r === 5 && page < G.mythicTier ? "<span></span>" : cell(page * 100 + i * 10 + r, K.itemArt(i, page), r))).join("")}</div>`).join("")
+      : page === TIERS ? G.sets.map((s, z) => `<p class="muted">${s.name}</p><div class="six">${B.slots.map((_, i) => cell(800 + z * 10 + i, K.itemArt(i, z), 3)).join("")}</div>`).join("")
+      : `<div class="six">${G.uniques.map((u, i) => cell(900 + i, K.itemArt(u.slot, zoneOfUniq(i)), 4)).join("")}</div>${G.uniques.map((u, i) => `<p><b>${dex.have[900 + i] ? u.name : "???"}</b> <span class="muted">${G.bossUniq.includes(i) ? B.bosses[zoneOfUniq(i)].name : B.zones[zoneOfUniq(i)].name + "의 희귀 몬스터"}에게서만 나와요</span></p>`).join("")}`;
     return `<div class="card"><h3>장비 도감 ${n}칸</h3><p>${step ? `지금 받는 힘: ${fx(Object.fromEntries(Object.entries(G.codex.x).map(([k, v]) => [k, v * step])))}` : "새 장비를 얻을 때마다 저절로 한 칸씩 채워져요."}</p><p class="muted">${next ? `${next}칸을 채우면 ${fx(G.codex.x)}` : "모든 보너스를 받았어요!"} · 팔거나 분해해도 남아요 · ★ 는 이 세상에서 내가 처음 찾은 것</p></div>
       ${pages()}${dex.wait ? '<p class="none">도감을 펼치는 중…</p>' : `<div class="card dex">${grid}</div>`}`;
   }
@@ -161,6 +181,39 @@ window.ADV_GROW = (K) => {
       return `<div class="li"><div>${r.name} ${n}/${R.max}<small>${FXN[r.k]} +${val(r.k, r.v * n)}${max ? "" : ` → +${val(r.k, r.v * (n + 1))}`}</small></div><button type="button" class="btn sm ${!max && enough(m, g) ? "gold" : "dim"}" data-res="${i}" ${!max && enough(m, g) ? "" : "disabled"}><span>${max ? "끝" : cost(m, g)}</span></button></div>`; }).join("")}</div>`;
   }
 
+  // ── 유물 ──
+  const relicX = (r, lv) => ({ [r.k]: r.a + r.b * lv }), have = (i) => me().relics.find((q) => q[0] === i);
+  function relics() {
+    if (!on("relic")) return lockCard("relic", "유물", "장비와 따로 낄 수 있는 오래된 보물이에요.");
+    const R = G.relic, put = me().relics.filter((q) => q[2]);
+    return `<div class="card" style="text-align:center"><h3>끼운 유물 ${put.length}/${R.worn}</h3><div class="relic-slots">${Array.from({ length: R.worn }, (_, k) => put[k] ? `<button type="button" class="on" data-relic="${put[k][0]}" aria-label="${R.list[put[k][0]].name} 빼기">${A.relic(put[k][0])}</button>` : "<span></span>").join("")}</div>${put.length ? `<p class="up">${put.map((q) => fx(relicX(R.list[q[0]], q[1]))).join(" · ")}</p>` : '<p class="muted">가진 유물을 눌러 끼워 보세요.</p>'}</div>
+      <div class="card"><p class="muted">던전 보스(잊혀진 광산부터)를 이기면 ${R.boss}%, 특별 탐험은 ${R.special}% 확률로, 주간 지역 보스는 꼭 하나를 줘요. 같은 유물을 또 찾으면 레벨이 올라요(최고 ${R.lv}).</p>
+      ${R.list.map((r, i) => { const h = have(i), s = B.explore.secrets.find((q) => q.relic === i); return `<div class="li ${h ? "" : "no"}"><i class="relic">${A.relic(i)}</i><div>${h || !s ? r.name : "???"} ${h ? `Lv.${h[1]}` : ""}<small>${r.type} · ${h ? fx(relicX(r, h[1])) + (h[1] < R.lv ? ` → ${fx(relicX(r, h[1] + 1))}` : "") : s ? `${B.zones[s.zone].name} 어딘가에 숨겨져 있어요` : `찾으면 ${fx(relicX(r, 1))}`}</small></div>${h ? `<button type="button" class="btn sm ${h[2] ? "dim" : "gold"}" data-relic="${i}">${h[2] ? "빼기" : "끼우기"}</button>` : ""}</div>`; }).join("")}</div>`;
+  }
+  /** 유물을 얻었을 때 */
+  function gotRelic(d) {
+    if (!d || !d.relic) return;
+    const r = G.relic.list[d.relic.id];
+    modal(`<p class="goldt" style="font-size:18px">${d.relic.new ? "유물을 찾았어요!" : d.relic.spare ? "이미 다 자란 유물이에요" : "유물이 자랐어요!"}</p><div class="relic-big">${A.relic(d.relic.id)}</div><h2 style="margin:4px 0">${r.name} Lv.${d.relic.lv}</h2><p>${d.relic.spare ? `대신 별빛 정수 ${d.relic.spare}개를 받았어요.` : fx(relicX(r, d.relic.lv))}</p><p class="muted">캐릭터 → 유물에서 끼울 수 있어요.</p><div class="btns"><button class="btn gold" data-do="close">좋아요!</button></div>`, {}, { sound: "legend" });
+  }
+
+  // ── 오늘의 특별 탐험 · 주간 지역 보스 ──
+  const P = G.special, W = P.week, dayFoe = () => P.list[me().special.kind], RUNE = ["해", "달", "별", "잎"];
+  const specialCard = () => { if (!on()) return ""; const s = me().special, open = on("special"); return `<button type="button" class="dg special-card ${open ? "" : "lock"} ${open && !s.won && s.left ? "dot" : ""}" data-d="special"><span class="b">${A.rune(2)}</span><span class="t"><b>오늘의 특별 탐험</b><small>${open ? `${dayFoe().name} · ${s.won ? "오늘 보상 받음" : `오늘 ${s.left}번 남음`}` : `레벨 ${G.open.special}부터`}</small></span></button>`; };
+  const specialName = (run) => (run.dungeon === 11 ? `특별 탐험 「${P.list[run.floor - 1].name}」` : `주간 지역 보스 「${B.bosses[run.floor - 1].name}」`);
+  const prize = (w) => { const m = B.mobs.filter((q) => q.lv <= me().level && !q.kind).sort((a, b) => b.lv - a.lv)[0]; return `경험치 ${short(m.xp * w.xpKills)} · 골드 ${short(m.gold * w.goldKills)} · 희귀 이상 장비 하나<br>${mats(w.mats)}`; };
+  function special() {
+    const s = me().special, D = dayFoe(), wk = on("weekly"), b = B.bosses[s.boss];
+    const enter = s.puzzle && !s.left ? "" : s.puzzle ? `<p>다음에 올 문양은 무엇일까요?</p><div class="runes">${s.puzzle.map((r) => `<span role="img" aria-label="${RUNE[r]}">${A.rune(r)}</span>`).join("")}<span class="q">?</span></div><div class="runes pick">${RUNE.map((n, r) => `<button type="button" data-special="day" data-ans="${r}" aria-label="${n} 문양 고르기">${A.rune(r)}</button>`).join("")}</div>` : `<button type="button" class="btn gold wide" data-special="day" ${s.left ? "" : "disabled"}>${s.left ? "탐험하기" : "오늘 탐험 끝"}</button>`;
+    return `<h2>특별 탐험</h2><div class="card" style="text-align:center"><h3>오늘은 「${D.name}」</h3><p>${D.about}</p><dl class="kv"><dt>몬스터 레벨</dt><dd>내 레벨과 같아요 (${me().level})</dd><dt>하루 한 번 보상</dt><dd>${s.won ? '<span class="up">오늘 보상을 받았어요!</span>' : `${prize(P)}<br>유물 ${G.relic.special}%`}</dd><dt>오늘 남은 도전</dt><dd>${s.left}/${P.tries}번</dd></dl>${enter || '<button type="button" class="btn gold wide" disabled>오늘 탐험 끝</button>'}<p class="muted">날마다 ${P.list.map((q) => q.name).join(" → ")} 차례로 바뀌어요.</p></div>
+      <div class="card" style="text-align:center"><h3>주간 지역 보스</h3><div class="pose live" style="height:140px">${SPR.mobTag(b.art)}</div><p><b>${b.name}</b><br><span class="muted">${b.line}</span></p><dl class="kv"><dt>한 주 한 번 보상</dt><dd>${s.wWon ? '<span class="up">이번 주 보상을 받았어요!</span>' : `${prize(W)}<br>유물 확정${on("relic") ? "" : ` (레벨 ${G.open.relic}부터)`}`}</dd><dt>이번 주 남은 도전</dt><dd>${s.wLeft}/${W.tries}번 · 월요일 오전 9시에 바뀌어요</dd></dl><button type="button" class="btn gold wide" data-special="week" ${wk && s.wLeft ? "" : "disabled"}>${!wk ? `레벨 ${G.open.weekly}부터` : s.wLeft ? "도전하기" : "이번 주 도전 끝"}</button></div><button type="button" class="btn dim wide" data-back>다른 던전 보기</button>`;
+  }
+  async function specialEnter(kind, answer) {
+    const d = await act("special_enter", { kind, answer });
+    if (!d) return K.release();
+    K.begin(d.run, d.field, specialName(d.run));
+  }
+
   // ── 무한의 탑 ──
   const towerCard = () => (on() ? `<button type="button" class="dg tower-card ${on("tower") ? "" : "lock"}" data-d="tower"><span class="b"><i>${ic("tower")}</i></span><span class="t"><b>무한의 탑</b><small>${on("tower") ? `최고 ${me().tower.best}층 · 오늘 ${me().tower.left}번 남음` : `레벨 ${G.open.tower}부터`}</small></span></button>` : "");
   let floor = 0;
@@ -170,7 +223,7 @@ window.ADV_GROW = (K) => {
     const pc = floor > t.best ? 100 : W.repeatPct, lv = W.lv + floor;
     return `<h2>무한의 탑</h2><div class="card" style="text-align:center"><i class="big-ic">${ic("tower")}</i><p>끝이 없는 탑이에요. 한 층마다 조금씩 강해지고, 다섯 층마다 보스가 기다려요.</p>
       <div class="row" style="justify-content:center;margin:10px 0"><button type="button" class="btn dim sm" data-tw="-1" ${floor > 1 ? "" : "disabled"} aria-label="아래층">◀</button><b style="font-weight:400;font-size:24px;min-width:110px">${floor}층${boss(floor) ? " 보스" : ""}</b><button type="button" class="btn dim sm" data-tw="1" ${floor < top ? "" : "disabled"} aria-label="위층">▶</button></div>
-      <dl class="kv"><dt>몬스터 레벨</dt><dd>${lv}${boss(floor) ? ` · ${B.bosses[(floor / 5 - 1) % 5].name}` : ""}</dd><dt>${pc === 100 ? "첫 승리 보상" : "다시 이기기 보상"}</dt><dd>경험치 ${short(((5 + 1.8 * lv + 0.05 * lv * lv) * W.xpKills * pc) / 100)} · 골드 ${short(((3 + 0.7 * lv) * W.goldKills * pc) / 100)}</dd><dt>재료</dt><dd>${mats([0, boss(floor) ? 2 : 0, 0, W.note[0] + Math.floor(floor / W.note[1]), 0])} 별빛 정수 ${W.essence * (boss(floor) ? 2 : 1)}%</dd>${boss(floor) ? `<dt>장비</dt><dd>${pc === 100 ? "1개 확정" : `${B.dungeon.repeatDropPct}%`}</dd>` : ""}<dt>내 기록</dt><dd>최고 ${t.best}층 · 이번 주 ${t.week}층</dd><dt>오늘 남은 도전</dt><dd>${t.left}/${W.tries}번 · 새 층을 깨면 돌려받아요</dd></dl>
+      <dl class="kv"><dt>몬스터 레벨</dt><dd>${lv}${boss(floor) ? ` · ${B.bosses[(floor / 5 - 1) % (floor > 50 ? B.bosses.length : 5)].name}` : ""}</dd><dt>${pc === 100 ? "첫 승리 보상" : "다시 이기기 보상"}</dt><dd>경험치 ${short(((5 + 1.8 * lv + 0.05 * lv * lv) * W.xpKills * pc) / 100)} · 골드 ${short(((3 + 0.7 * lv) * W.goldKills * pc) / 100)}</dd><dt>재료</dt><dd>${mats([0, boss(floor) ? 2 : 0, 0, W.note[0] + Math.floor(floor / W.note[1]), 0])} 별빛 정수 ${W.essence * (boss(floor) ? 2 : 1)}%</dd>${boss(floor) ? `<dt>장비</dt><dd>${pc === 100 ? "1개 확정" : `${B.dungeon.repeatDropPct}%`}</dd>` : ""}<dt>내 기록</dt><dd>최고 ${t.best}층 · 이번 주 ${t.week}층</dd><dt>오늘 남은 도전</dt><dd>${t.left}/${W.tries}번 · 새 층을 깨면 돌려받아요</dd></dl>
       <button type="button" class="btn gold wide" data-tower ${t.left ? "" : "disabled"}>${t.left ? "도전하기" : "오늘 도전 끝"}</button></div><button type="button" class="btn dim wide" data-back>다른 던전 보기</button>`;
   }
   async function climb(n) {
@@ -183,7 +236,7 @@ window.ADV_GROW = (K) => {
   const KINDS = { tower: "탑", boss: "함께 보스", codex: "도감", job: "직업별", hall: "명예의 전당" };
   let hall = null;
   const day = (s) => new Date(s * 1000).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric" });
-  const SRC = { boss: "보스", floor: "던전", tower: "무한의 탑", craft: "대장간", hunt: "사냥" };
+  const SRC = { boss: "보스", floor: "던전", tower: "무한의 탑", craft: "대장간", hunt: "사냥", special: "특별 탐험" };
   function hallPage() {
     if (!hall) { hall = { wait: 1 }; NET.ask("hall").then((r) => { hall = r && r.ok ? r.data : { firsts: [], champs: [] }; if (view.kind === "hall") K.redraw(); }); }
     if (hall.wait) return '<p class="none">기록을 불러오는 중…</p>';
@@ -231,7 +284,7 @@ window.ADV_GROW = (K) => {
   const account = () => `<div class="card"><h3>계정</h3><p>로그인 없이 쓰는 <b class='goldt' style='font-weight:400'>게스트 계정</b>이에요. ${me().code ? "복구 코드가 있으면 다른 기기에서도 이어할 수 있어요." : "복구 코드를 만들어 두지 않으면, 기기를 바꾸거나 브라우저 기록을 지웠을 때 캐릭터를 다시 찾을 수 없어요!"}</p><div class="btns"><button type="button" class="btn sm ${code() ? "dim" : "gold"}" data-mycode>${code() ? "복구 코드 보기" : "복구 코드 만들기"}</button><button type="button" class="btn sm dim" data-recover>다른 캐릭터 이어하기</button></div></div>`;
 
   // ── 안내 ──
-  const NEW = { forge: ["대장간 · 도감 · 세트 장비", "가방"], trait: ["직업 특성", "캐릭터"], pet: ["펫", "캐릭터"], research: ["영구 연구", "캐릭터"], tower: ["무한의 탑", "던전"], trans: ["장비 초월", "+10 장비"] };
+  const NEW = { forge: ["대장간 · 도감 · 세트 장비", "가방"], trait: ["직업 특성", "캐릭터"], pet: ["펫", "캐릭터"], research: ["영구 연구", "캐릭터"], tower: ["무한의 탑", "던전"], trans: ["장비 초월", "+10 장비"], special: ["오늘의 특별 탐험", "던전"], weekly: ["주간 지역 보스", "던전 → 특별 탐험"], relic: ["유물", "캐릭터"] };
   const soon = () => { const l = Object.entries(NEW).filter(([k]) => !on(k)); return on() && l.length ? `<div class="card"><h3>다음에 열리는 것</h3>${l.map(([k, [n, w]]) => `<div class="li no"><div>${n}<small>레벨 ${G.open[k]} · ${w}에서</small></div></div>`).join("")}</div>` : ""; };
   function levelled(was) {
     for (const [k, [n, w]] of Object.entries(NEW)) if (k !== "forge" && was < G.open[k] && on(k)) toast(`<i>${ic("power")}</i>새로 열렸어요: ${n} (${w})`);
@@ -269,12 +322,14 @@ window.ADV_GROW = (K) => {
     else if ("res" in d) { if (await act("research", { i: +d.res })) sound("ok"); }
     else if ("tw" in d) { floor += +d.tw; K.redraw(); }
     else if ("tower" in d) await climb(floor);
+    else if ("special" in d) await specialEnter(d.special, "ans" in d ? +d.ans : undefined);
+    else if ("relic" in d) { const i = +d.relic; if (await act("relic", { relic: i, on: !have(i)[2] })) sound("ok"); }
     else if ("mycode" in d) codeBox();
     else if ("recover" in d) recoverBox();
   }
-  const PAGE = { forge, codex, trait, pet: pets, research };
+  const PAGE = { forge, codex, trait, pet: pets, relic: relics, research };
   return {
-    on, subs, page: (t) => on() && PAGE[view[t]] && subs(t) + PAGE[view[t]](), itemMore, itemDo, transBtn, useDust, rate, extra, mats, click, towerCard, tower, towerOpen: () => on("tower"), climb, nextFloor: () => (floor = me().tower.best + 1),
+    on, subs, page: (t) => on() && PAGE[view[t]] && subs(t) + PAGE[view[t]](), itemMore, itemDo, transBtn, useDust, rate, extra, mats, click, towerCard, tower, special, specialCard, specialName, gotRelic, towerOpen: () => on("tower"), climb, nextFloor: () => (floor = me().tower.best + 1),
     KINDS, hallPage, forgetHall: () => (hall = null), learn, code, recoverBox, account, soon, levelled, hello, dots: () => on() && ["trait", "pet", "research"].some((k) => dot[k]()),
     pet: () => { const p = on("pet") && me().pet != null && mine(me().pet); return p ? [G.pet.list[p[0]].art, p[3]] : [null, 0]; },
   };

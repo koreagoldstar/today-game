@@ -24,7 +24,7 @@ const play = (run) => { const b = new Battle(B, run, B.floors[run.dungeon * 10 +
   // ── 지역의 여러 몬스터
   { const m = await newUser(); let q = await call(m, "boot"); const id = q.me.hunt.mobs[0]; const fox = B.mobs.findIndex((o) => o.field === 0 && !o.kind && o.lv === 3), g = q.me.gold; await skip(60); q = await call(m, "sync", { hunted: { [fox]: 1 } }); // 레벨 1 이 레벨 3 을 잡음
     check("직접 사냥: 같은 사냥터의 센 몬스터도 잡은 만큼 보상 (레벨에 맞게 더 많이)", q.hunt.kills === 1 && q.me.gold === g + B.mobs[fox].gold && B.mobs[fox].gold > B.mobs[id].gold, q.hunt);
-    check("몬스터 120종 · 사냥터마다 6종(보통 4 · 정예 1 · 희귀 1) · 자동 사냥은 지금 사냥터의 보통 몬스터만", B.mobs.length === 120 && B.fields.length === 20 && B.fields.every((f, i) => f.mobs.length === 6 && [0, 0, 0, 0, 1, 2].every((k, n) => (B.mobs[f.mobs[n]].kind || 0) === k && B.mobs[f.mobs[n]].field === i)) && q.me.hunt.mobs.every((x) => B.mobs[x].field === 0 && !B.mobs[x].kind), q.me.hunt.mobs); }
+    check("몬스터 192종 · 사냥터마다 6종(보통 4 · 정예 1 · 희귀 1) · 자동 사냥은 지금 사냥터의 보통 몬스터만", B.mobs.length === 192 && B.fields.length === 32 && B.fields.every((f, i) => f.mobs.length === 6 && [0, 0, 0, 0, 1, 2].every((k, n) => (B.mobs[f.mobs[n]].kind || 0) === k && B.mobs[f.mobs[n]].field === i)) && q.me.hunt.mobs.every((x) => B.mobs[x].field === 0 && !B.mobs[x].kind), q.me.hunt.mobs); }
   // ── 사냥터 스무 곳 · 탐험 · 의뢰 · 희귀 몬스터
   { const m = await newUser(); let q = await call(m, "boot"); const go = (zone, spot) => call(m, "zone", { zone, spot }), F = B.fields, X = B.explore, set = (s) => db.query(`update adventure.characters set ${s} where user_id = $1`, [m]);
     const [a, b, c, d, elite, rare] = F[0].mobs;
@@ -40,7 +40,7 @@ const play = (run) => { const b = new Battle(B, run, B.floors[run.dungeon * 10 +
     await set(`level = ${F[1].minLevel}`); check("앞 사냥터를 충분히 돌면 다음 사냥터가 열림", (q = await go(0, 1)).ok && q.me.explore[1] && !(await go(0, 2)).ok);
     await set(`level = ${F[3].skip}`); check("레벨이 충분히 높으면 건너뛰어도 열림", (await go(0, 3)).ok);
     await set("level = 80, floors = 0"); check("레벨이 높아도 앞 지역 보스를 못 이기면 잠김", !(await go(1, 0)).ok);
-    await set("floors = 50"); let open_ = 0; for (let f = 0; f < 20; f++) { const w = await go(f >> 2, f & 3); if (w.ok && w.me.hunt.mobs.length && w.me.hunt.mobs.every((x) => B.mobs[x].field === f)) open_++; } check("레벨 80 · 보스 모두 → 스무 곳 다 갈 수 있음", open_ === 20, open_);
+    await set("level = 100, floors = 80"); let open_ = 0; for (let f = 0; f < 32; f++) { const w = await go(f >> 2, f & 3); if (w.ok && w.me.hunt.mobs.length && w.me.hunt.mobs.every((x) => B.mobs[x].field === f)) open_++; } check("레벨 100 · 보스 모두 → 서른두 곳 다 갈 수 있음", open_ === 32, open_);
     await db.query("update adventure.explore set kills = 100000, elites = 100, rares = 9, found = $2 where user_id = $1 and field = 4", [m, F[4].mobs]); q = await call(m, "sync"); check("탐험도 100%", q.me.explore[4][5] === 100, q.me.explore[4]);
     let got = 0; for (let i = 0; i < 4; i++) { const w = await call(m, "quest", { field: 4, i }); if (w.ok) got++; } check("의뢰 네 개 모두 받기", got === 4, got); }
   // ── 직접 사냥 (자동을 껐을 때)
@@ -100,8 +100,8 @@ const play = (run) => { const b = new Battle(B, run, B.floors[run.dungeon * 10 +
 
   // ── 던전: 두 계산이 같은가
   let same = 0, n = 0, wins = 0, drunk = 0;
-  for (let i = 0; i < 160; i++) {
-    const fl = i % 50, lv = Math.max(1, B.floors[fl].lv + Math.floor(Math.random() * 12) - 5), q = 0.25 + Math.random() * 0.75;
+  for (let i = 0; i < 240; i++) {
+    const fl = i % B.floors.length, lv = Math.max(1, B.floors[fl].lv + Math.floor(Math.random() * 12) - 5), q = 0.25 + Math.random() * 0.75;
     const run = { seed: 1 + Math.floor(Math.random() * 2147483645), dungeon: Math.floor(fl / 10), floor: (fl % 10) + 1, skills: [0, 1, 2, 3, 4, 5, 6].map(() => Math.floor(Math.random() * 11)),
       stats: { atk: Math.floor((10 + lv * 6) * q), def: Math.floor((5 + lv * 4) * q), hp: Math.floor((100 + lv * 38) * q), crit: Math.floor(Math.random() * 600), aspd: 100 + Math.floor(Math.random() * 100), pot: [i % 4, i % 3], job: (i >> 1) % 5 } };
     const g = play(run);
@@ -260,7 +260,7 @@ const play = (run) => { const b = new Battle(B, run, B.floors[run.dungeon * 10 +
     await call(P[0], "raid_enter"); check("함께 보스: 하루 도전 횟수까지만", (await call(P[0], "raid_enter")).error === "no_entry");
     await db.query("update adventure.raids set lv = 99"); check("함께 보스: 하루 보상은 정해진 수까지", (await call(P[1], "sync")).me.raid.gift === B.raid.giftMax);
     await skip(86400); q = (await call(P[1], "raid")).data;
-    check("함께 보스: 다음 날 새 보스 · 어제 보상은 아직 받을 수 있음", q.lv === 1 && q.boss === (R0.boss + 1) % 5 && q.left === B.raid.tries && q.gift === B.raid.giftMax && q.pts === 0, q);
+    check("함께 보스: 다음 날 새 보스 · 어제 보상은 아직 받을 수 있음", q.lv === 1 && q.boss !== R0.boss && q.boss < B.bosses.length && q.left === B.raid.tries && q.gift === B.raid.giftMax && q.pts === 0, q);
     await skip(86400); check("함께 보스: 이틀 지나면 못 받음", (await call(P[1], "raid_claim")).error === "not_ready");
   }
   const tables = (await db.query("select tablename t, rowsecurity r from pg_tables where schemaname = 'adventure'")).rows;

@@ -26,11 +26,15 @@ THEMES = {
                    road=[(-2, -30), (-1.6, -21), (1.0, -14), (.5, -8), (0, -3), (0, 3), (-.5, 9), (1.2, 15), (1.6, 21), (0, 30)], side=[(0, 0), (5, 0), (9.6, 1.0), (17, 0)], side2=[(0, 0), (-5, 0), (-9.6, -1.0), (-17, 0)],
                    river=[(-18, -10.6), (-11, -12.4), (-5, -11.4), (.7, -12.0), (6, -11.4), (11, -12.6), (18, -10)], bridge=(.8, -12.0)),
 }
+for n_, o_ in (("sky", "temple"), ("ice", "mine"), ("star", "crypt")): THEMES[n_] = THEMES[o_]  # 새 세 지역은 사냥터만 있어 색은 fields.py 가 정한다
 T = THEMES.get(NAME)  # 숲(forest)은 env.py 의 것을 쓴다
 if T: env.land(*(T[k] for k in ("road", "side", "side2", "river", "bridge")))
 if NAME == "crypt": env.PLANK[:] = ["#8a8398", "#575070"]; env.LAMP[:] = ["#453f5c", "#6d6690", "#b0ffc0", "#7ff0a8"]
 if NAME == "lava": env.PLANK[:] = ["#7a5f60", "#43333c"]; env.LAMP[:] = ["#3a2c36", "#6b4a4c", "#ffb84a", "#ff7a3a"]
 if NAME == "temple": env.PLANK[:] = ["#f4ecdc", "#c9b48c"]; env.LAMP[:] = ["#d8a848", "#f6e2a8", "#bff6ff", "#fff0b0"]
+if NAME == "sky": env.PLANK[:] = ["#e8d4a8", "#a88a5c"]; env.LAMP[:] = ["#c8a45a", "#f6e2a8", "#fff6c0", "#ffe08a"]
+if NAME == "ice": env.PLANK[:] = ["#cfe8f8", "#7fa8cc"]; env.LAMP[:] = ["#5f88b4", "#cfe8f8", "#c8f4ff", "#7fdcff"]
+if NAME == "star": env.PLANK[:] = ["#7a68b8", "#40347a"]; env.LAMP[:] = ["#3a2f6a", "#8f7fd0", "#fff2a0", "#ffb0f0"]
 if NAME == "mine": env.PLANK[:] = ["#b98a58", "#704a34"]
 
 
@@ -170,7 +174,7 @@ def tracks():
 
 
 # ───────── 소품: 광산 ─────────
-RK = {"mine": ("#5d5668", "#a89eaa"), "crypt": ("#565070", "#a19ab4"), "lava": ("#3d2f38", "#7d625f"), "temple": ("#b9aa90", "#f0e6d2"), "forest": ("#6f7568", "#c2c4a8")}[NAME]
+RK = {"mine": ("#5d5668", "#a89eaa"), "crypt": ("#565070", "#a19ab4"), "lava": ("#3d2f38", "#7d625f"), "temple": ("#b9aa90", "#f0e6d2"), "forest": ("#6f7568", "#c2c4a8"), "sky": ("#9aa8bc", "#f4f8ff"), "ice": ("#6f9cc8", "#eaf8ff"), "star": ("#3a2f6a", "#a08fd8")}[NAME]
 def rk(s, seed, loc, moss=None, cuts=26): return boulder("rk", s, rgb(RK[0]), rgb(RK[1]), seed, None, loc, cuts, moss)
 
 

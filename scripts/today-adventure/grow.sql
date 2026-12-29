@@ -4,7 +4,7 @@
 set check_function_bodies = off;
 
 -- ───────────────────────── 능력 합치기 ─────────────────────────
--- 장비를 뺀 몫: 특성 + 도감 + 연구 + 펫
+-- 장비를 뺀 몫: 특성 + 도감 + 연구 + 펫 + 유물
 create or replace function adventure.boost_base(c jsonb, ch adventure.characters) returns jsonb language sql stable as $$
   with g as (select c->'grow' j), tr as (select (o - 1)::int i, v::int v from jsonb_array_elements_text(ch.traits->coalesce(ch.job, 0)::text) with ordinality x(v, o) where v::int > 0),
   kv as (
@@ -12,6 +12,7 @@ create or replace function adventure.boost_base(c jsonb, ch adventure.characters
     union all select key, value::int * (select count(*)::int from jsonb_array_elements_text(g.j->'codex'->'at') a where a::int <= (select count(*) from adventure.codex where user_id = ch.user_id)) from g, jsonb_each_text(g.j->'codex'->'x')
     union all select g.j->'research'->'list'->(o - 1)::int->>'k', (g.j->'research'->'list'->(o - 1)::int->>'v')::int * n from g, unnest(ch.research) with ordinality r(n, o)
     union all select p->>'k', (p->>'a')::int + (p->>'b')::int * t.level / 10 from g, adventure.pets t, lateral (select g.j->'pet'->'list'->t.pet p) q where t.user_id = ch.user_id and t.pet = ch.pet
+    union all select r->>'k', (r->>'a')::int + (r->>'b')::int * t.lv from g, adventure.relics t, lateral (select g.j->'relic'->'list'->t.relic r) q where t.user_id = ch.user_id and t.worn
     union all select 'hpp', (g.j->'pet'->>'dex')::int * (select count(*)::int from adventure.pets where user_id = ch.user_id) from g)
   select coalesce(jsonb_object_agg(k, v), '{}') from (select k, sum(v) v from kv where v <> 0 group by k) s $$;
 -- 여기에 장비 옵션 · 세트 · 보스 전용 능력을 더한다. swap: 이 장비를 대신 꼈다면
@@ -87,7 +88,8 @@ begin
   return jsonb_strip_nulls(jsonb_build_object('new', case when fresh then true end, 'first', case when one then true end));
 end $$;
 create or replace function adventure.codex_json(u uuid) returns jsonb language sql stable as $$
-  select jsonb_build_object('have', coalesce((select jsonb_object_agg(key, n) from adventure.codex where user_id = u), '{}'), 'firsts', coalesce((select jsonb_agg(key) from adventure.firsts where user_id = u), '[]')) $$;
+  select jsonb_build_object('mobs', coalesce((select jsonb_object_agg(m.key, m.value) from adventure.explore e, jsonb_each(e.by_mob) m where e.user_id = u), '{}'),
+    'boss', (select jsonb_object_agg(dungeon, coalesce(boss, 0)) from adventure.dungeon_records where user_id = u), 'have', coalesce((select jsonb_object_agg(key, n) from adventure.codex where user_id = u), '{}'), 'firsts', coalesce((select jsonb_agg(key) from adventure.firsts where user_id = u), '[]')) $$;
 create or replace function adventure.hall_json() returns jsonb language sql stable as $$
   select jsonb_build_object(
     'firsts', coalesce((select jsonb_agg(jsonb_build_object('key', q.key, 'name', q.name, 'job', q.job, 'src', q.src, 'at', extract(epoch from q.at)::bigint) order by q.at desc) from (select * from adventure.firsts order by at desc limit 40) q), '[]'),
@@ -112,28 +114,42 @@ end $$;
 create or replace function adventure.hunt_mats(u uuid, c jsonb, zone int, k bigint, blessed int) returns jsonb language plpgsql as $$
 declare g jsonb := c->'grow'; m int[]; p record; per int := (g->'pet'->>'killXp')::int;
 begin
+  select pet, pet_kills, 1000 + adventure.ex(ext, 'mat') mat into p from adventure.characters where user_id = u;
   select array_agg((floor(e) + (random() < e - floor(e))::int)::int order by o) into m
-    from (select o, k * v::numeric * case when blessed = 1 then (g->'bless'->>'mats')::int else 1 end / 10000 e from jsonb_array_elements_text(g->'hunt'->zone) with ordinality x(v, o)) q;
-  select pet, pet_kills into p from adventure.characters where user_id = u;
+    from (select o, k * v::numeric * p.mat / 1000 * case when blessed = 1 then (g->'bless'->>'mats')::int else 1 end / 10000 e from jsonb_array_elements_text(g->'hunt'->zone) with ordinality x(v, o)) q;
   if p.pet is not null then
     update adventure.characters set pet_kills = (p.pet_kills + k) % per where user_id = u;
     perform adventure.pet_gain(u, p.pet, least(100000, (p.pet_kills + k) / per)::int);
   end if;
   return adventure.add_mats(u, m);
 end $$;
+-- 유물: 처음이면 새로, 또 얻으면 단계가 오르고, 다 오른 것은 별빛 정수로. p_id 가 없으면 숨겨진 곳 것을 뺀 가운데 하나
+create or replace function adventure.give_relic(u uuid, c jsonb, ch adventure.characters, p_id int) returns jsonb language plpgsql as $$
+declare g jsonb := c->'grow'->'relic'; k int := coalesce(p_id, floor(random() * (g->>'pool')::int)::int); was int; more jsonb := '{}';
+begin
+  if ch.level < (c->'grow'->'open'->>'relic')::int then return '{}'; end if;
+  select lv into was from adventure.relics where user_id = u and relic = k;
+  if was >= (g->>'lv')::int then perform adventure.add_mats(u, array[0, 0, (g->>'spare')::int, 0, 0]); more := jsonb_build_object('spare', (g->>'spare')::int);
+  else
+    insert into adventure.relics as r (user_id, relic, at) values (u, k, adventure.clock()) on conflict (user_id, relic) do update set lv = r.lv + 1;
+    perform adventure.recalc(u);
+  end if;
+  return jsonb_build_object('relic', jsonb_build_object('id', k, 'lv', least(coalesce(was, 0) + 1, (g->>'lv')::int), 'new', was is null) || more);
+end $$;
 -- 던전 층의 전리품 (레벨 11 이상). 보스 층은 보스마다 다른 표를 쓴다
 create or replace function adventure.floor_loot(u uuid, c jsonb, ch adventure.characters, b adventure.battle_logs, fl jsonb, first boolean) returns jsonb language plpgsql as $$
-declare g jsonb := c->'grow'; k jsonb := g->'boss'; items jsonb := '[]'; r int; q int; lv int := (fl->>'lv')::int;
+declare g jsonb := c->'grow'; k jsonb := g->'boss'; items jsonb := '[]'; r int; q int; n int; lv int := (fl->>'lv')::int;
 begin
   if b.floor = 10 then
     if first or random() * 100 < (k->>'itemPct')::int then
       r := adventure.pick_rarity(k->'drop'->b.dungeon);
       if first then r := greatest(r, (c->'drop'->'firstBossMin'->>b.dungeon)::int); end if;
       q := floor(random() * 100);
-      if q < (k->>'uniq')::int then items := items || adventure.give_item(u, b.dungeon, greatest(lv, 12), greatest(r, 3), 'boss', (g->'uniques'->b.dungeon->>'slot')::int, null, b.dungeon);
+      if q < (k->>'uniq')::int then n := (g->'bossUniq'->>b.dungeon)::int; items := items || adventure.give_item(u, b.dungeon, greatest(lv, 12), greatest(r, 3), 'boss', (g->'uniques'->n->>'slot')::int, null, n);
       else items := items || adventure.give_item(u, b.dungeon, greatest(lv, 12), r, 'boss', null, case when r >= 2 and q < (k->>'uniq')::int + (k->>'set')::int then b.dungeon end); end if;
     end if;
-    return jsonb_build_object('items', items) || adventure.gift_mats(u, c, ch, k->'mats'->b.dungeon, 1);
+    return jsonb_build_object('items', items) || adventure.gift_mats(u, c, ch, k->'mats'->b.dungeon, 1)
+      || case when b.dungeon >= (g->'relic'->>'bossFrom')::int and (first or random() * 100 < (g->'relic'->>'boss')::int) then adventure.give_relic(u, c, ch, null) else '{}' end;
   end if;
   if first or random() * 100 < (c->'dungeon'->>'repeatDropPct')::int then items := items || adventure.give_item(u, b.dungeon, lv, adventure.pick_rarity(c->'drop'->'floor'), 'floor'); end if;
   return jsonb_build_object('items', items) || adventure.gift_mats(u, c, ch, g->'floorMats', 1);
@@ -145,13 +161,13 @@ create or replace function adventure.tower_mob(c jsonb, n int, p int, boss int d
   with s as (select (c->'grow'->'tower'->>'lv')::int + n lv, c->'grow'->'tower' w),
   k as (select o - 1 id, q from jsonb_array_elements(c->'mobs') with ordinality x(q, o), s where (q->>'lv')::int <= s.lv + 1 and not q ? 'kind'),
   m as (select id, q from (select *, row_number() over (order by (q->>'lv')::int desc) r from k) z where r = 1 + (n * 7 + p * 3) % least(8, (select count(*) from k)))
-  select jsonb_strip_nulls(jsonb_build_object('m', case when boss is null then m.id else (c->>'bossId')::int + boss end, 'boss', case when boss is not null then 1 end,
+  select jsonb_strip_nulls(jsonb_build_object('p', case when boss is null then m.q->'p' else c->'bosses'->boss->'p' end, 'm', case when boss is null then m.id else (c->>'bossId')::int + boss end, 'boss', case when boss is not null then 1 end,
     'hp', floor((20 + 8 * s.lv + 0.42 * s.lv * s.lv) * ((w->'hp'->>0)::int + (w->'hp'->>1)::int * n) / 100 * case when boss is null then 1 else (w->>'bossHp')::int / 2.0 end)::int,
     'atk', floor((4 + 3.6 * s.lv) * ((w->'atk'->>0)::int + (w->'atk'->>1)::int * n / 10.0) / 100 * case when boss is null then 1 else 1.3 end)::int,
     'def', floor((1 + 2 * s.lv) * case when boss is null then 1 else 1.15 end)::int, 'spd', case when boss is null then (m.q->>'spd')::int else 60 end)) from s, m $$;
 create or replace function adventure.tower_floor(c jsonb, n int) returns jsonb language sql stable as $$
   select jsonb_build_object('d', 10, 'f', n, 'lv', (c->'grow'->'tower'->>'lv')::int + n, 'waves', case when n % 5 = 0
-    then jsonb_build_array(jsonb_build_array(adventure.tower_mob(c, n, 0), adventure.tower_mob(c, n, 1)), jsonb_build_array(adventure.tower_mob(c, n, 0, (n / 5 - 1) % 5)))
+    then jsonb_build_array(jsonb_build_array(adventure.tower_mob(c, n, 0), adventure.tower_mob(c, n, 1)), jsonb_build_array(adventure.tower_mob(c, n, 0, (n / 5 - 1) % case when n > 50 then jsonb_array_length(c->'bosses') else 5 end)))
     else jsonb_build_array(jsonb_build_array(adventure.tower_mob(c, n, 0), adventure.tower_mob(c, n, 1)), jsonb_build_array(adventure.tower_mob(c, n, 1), adventure.tower_mob(c, n, 2), adventure.tower_mob(c, n, 3))) end) $$;
 create or replace function adventure.tower_win(u uuid, c jsonb, ch adventure.characters, b adventure.battle_logs, fl jsonb, tk int) returns jsonb language plpgsql as $$
 declare w jsonb := c->'grow'->'tower'; r adventure.tower_records; t timestamptz := adventure.clock(); wk date := (adventure.season_of(adventure.clock())).id; first boolean; x bigint; g bigint; n int; items jsonb := '[]'; lv int := (fl->>'lv')::int; pc int; m int[]; q int;
@@ -173,6 +189,57 @@ begin
     end if;
   end if;
   return jsonb_build_object('win', true, 'result', 1, 'ticks', tk, 'first', first, 'xp', x, 'gold', g, 'up', n, 'items', items, 'mats', adventure.add_mats(u, m));
+end $$;
+
+-- ───────────────────────── 오늘의 특별 탐험 · 주간 지역 보스 ─────────────────────────
+-- 전투 번호: 11 특별 탐험 (층 = 주제 + 1) · 12 주간 보스 (층 = 보스 + 1). 적은 도전하는 사람의 레벨에 맞춘다
+create or replace function adventure.special_foe(c jsonb, lv int, p int, hp int, atk int, more jsonb default '{}') returns jsonb language sql stable as $$
+  with w as (select c->'grow'->'special' s), k as (select o - 1 id, q from jsonb_array_elements(c->'mobs') with ordinality x(q, o) where (q->>'lv')::int <= lv + 1 and not q ? 'kind'),
+  m as (select id, q from (select *, row_number() over (order by (q->>'lv')::int desc, id) r from k) z where r = 1 + p % least(8, (select count(*) from k)))
+  select jsonb_strip_nulls(jsonb_build_object('m', m.id, 'p', m.q->'p', 'spd', (m.q->>'spd')::int, 'def', (1 + 2 * lv),
+    'hp', floor((20 + 8 * lv + 0.42 * lv * lv) * ((s->'hp'->>0)::int + (s->'hp'->>1)::int * lv / 10.0) / 100 * hp / 100)::int,
+    'atk', floor((4 + 3.6 * lv) * ((s->'atk'->>0)::int + (s->'atk'->>1)::int * lv / 10.0) / 100 * atk / 100)::int)) || more from w, m $$;
+create or replace function adventure.special_floor(c jsonb, kind int, f int, lv int) returns jsonb language plpgsql stable as $$
+declare s jsonb := c->'grow'->'special'; e int := (s->>'eliteHp')::int; b jsonb; el int[];
+begin
+  if kind = 12 then
+    b := jsonb_build_object('m', (c->>'bossId')::int + f - 1, 'boss', 1, 'spd', 60, 'p', '{"ph":1}'::jsonb || coalesce(c->'bosses'->(f - 1)->'p', '{}'));
+    return jsonb_build_object('waves', jsonb_build_array(jsonb_build_array(adventure.special_foe(c, lv, 0, (s->>'bossHp')::int * 100, (s->>'bossAtk')::int, b), adventure.special_foe(c, lv, 1, 80, 90, '{"wait":1}'), adventure.special_foe(c, lv, 3, 80, 90, '{"wait":2}'))));
+  end if;
+  if f = 1 then
+    return jsonb_build_object('waves', (select jsonb_agg((select jsonb_agg(adventure.special_foe(c, lv, w * 3 + i, 75, 85)) from generate_series(0, 2) i) order by w) from generate_series(0, 2) w));
+  end if;
+  -- 내 레벨까지의 정예 가운데 가장 가까운 둘
+  select array_agg(id order by l desc) into el from (select (o - 1)::int id, (q->>'lv')::int l from jsonb_array_elements(c->'mobs') with ordinality x(q, o) where q->>'kind' = '1' and (q->>'lv')::int <= greatest(lv, 6) order by 2 desc limit 2) z;
+  if f = 2 then
+    return jsonb_build_object('waves', jsonb_build_array(jsonb_build_array(adventure.special_foe(c, lv, 0, 90, 95), adventure.special_foe(c, lv, 2, 90, 95)),
+      jsonb_build_array(adventure.special_foe(c, lv, 0, e, 110, jsonb_build_object('m', el[2], 'p', '{"rush":3}'::jsonb))), jsonb_build_array(adventure.special_foe(c, lv, 0, e * 12 / 10, 120, jsonb_build_object('m', el[1], 'p', '{"rush":3,"guard":1}'::jsonb)))));
+  end if;
+  return jsonb_build_object('waves', jsonb_build_array(jsonb_build_array(adventure.special_foe(c, lv, 1, 100, 100), adventure.special_foe(c, lv, 4, 100, 100)),
+    jsonb_build_array(adventure.special_foe(c, lv, 0, e, 110, jsonb_build_object('m', el[1], 'p', '{"guard":1}'::jsonb)), adventure.special_foe(c, lv, 5, 90, 90))));
+end $$;
+-- 고대 유적의 문양: 되풀이되는 규칙의 다음 문양을 고른다. 답은 화면에 보내지 않는다
+create or replace function adventure.puzzle(u uuid, d date) returns int[] language sql immutable as $$
+  select case h % 3 when 0 then array[a, b, a, b, a, b] when 1 then array[a, b, x, a, b, x] else array[a, a, b, a, a, b] end
+  from (select h, (h / 7 % 4)::int a, ((h / 7 % 4) + 1 + h / 31 % 3)::int % 4 b, ((h / 7 % 4) + 1 + (h / 31 + 1) % 3)::int % 4 x from (select hashtext(u::text || d)::bigint & 1073741823 h) q) z $$;
+create or replace function adventure.special_json(c jsonb, u uuid, d date, wk date) returns jsonb language sql stable as $$
+  with k as (select (d - date '2026-01-01') % 3 n)
+  select jsonb_build_object('kind', k.n, 'puzzle', case when k.n = 2 then to_jsonb((adventure.puzzle(u, d))[1:5]) end, 'boss', (wk - date '2026-01-05') / 7 % jsonb_array_length(c->'bosses'),
+    'left', (c->'grow'->'special'->>'tries')::int - coalesce((select used from adventure.special_records where user_id = u and kind = 'day' and period = d), 0), 'won', exists (select 1 from adventure.special_records where user_id = u and kind = 'day' and period = d and won > 0),
+    'wLeft', (c->'grow'->'special'->'week'->>'tries')::int - coalesce((select used from adventure.special_records where user_id = u and kind = 'week' and period = wk), 0), 'wWon', exists (select 1 from adventure.special_records where user_id = u and kind = 'week' and period = wk and won > 0)) from k $$;
+create or replace function adventure.special_win(u uuid, c jsonb, ch adventure.characters, b adventure.battle_logs, tk int) returns jsonb language plpgsql as $$
+declare s jsonb := c->'grow'->'special'; wk boolean := b.dungeon = 12; w jsonb := case when b.dungeon = 12 then s->'week' else s end; m jsonb := adventure.level_mob(c, ch.level); n int; x bigint; g bigint;
+begin
+  perform adventure.mission(u, 'win', 1); perform adventure.tally(u, 'win', 1);
+  if wk then perform adventure.mission(u, 'boss', 1); end if;
+  update adventure.special_records set won = won + 1, total = total + 1 where user_id = u and won = 0 and kind = case when wk then 'week' else 'day' end
+    and period = case when wk then (adventure.season_of(b.started_at)).id else adventure.game_day(b.started_at) end;
+  get diagnostics n = row_count;
+  if n = 0 then return jsonb_build_object('win', true, 'result', 1, 'ticks', tk, 'first', false, 'xp', 0, 'gold', 0, 'up', 0, 'items', '[]'::jsonb); end if;
+  x := (w->>'xpKills')::bigint * (m->>'xp')::int; g := (w->>'goldKills')::bigint * (m->>'gold')::int;
+  return jsonb_build_object('win', true, 'result', 1, 'ticks', tk, 'first', true, 'xp', x, 'gold', g, 'up', adventure.gain(u, x, g),
+    'items', jsonb_build_array(adventure.give_item(u, (m->>'zone')::int, ch.level, greatest(2, adventure.pick_rarity(c->'drop'->'boss')), 'special')))
+    || adventure.gift_mats(u, c, ch, w->'mats', 1) || case when wk or random() * 100 < (c->'grow'->'relic'->>'special')::int then adventure.give_relic(u, c, ch, null) else '{}' end;
 end $$;
 
 -- ───────────────────────── 함께 보스 순위 보상 · 새 순위 ─────────────────────────
@@ -213,7 +280,8 @@ create or replace function adventure.grow_json(c jsonb, ch adventure.characters,
     'pets', coalesce((select jsonb_agg(jsonb_build_array(pet, level, xp, evo, dup) order by pet) from adventure.pets where user_id = ch.user_id), '[]'), 'bless', adventure.bless(c, ch, d),
     'codex', (select count(*) from adventure.codex where user_id = ch.user_id),
     'tower', coalesce((select jsonb_build_object('best', best, 'week', case when week = wk then week_best else 0 end, 'left', (c->'grow'->'tower'->>'tries')::int - case when day = d then used else 0 end) from adventure.tower_records where user_id = ch.user_id), jsonb_build_object('best', 0, 'week', 0, 'left', (c->'grow'->'tower'->>'tries')::int)),
-    'raidRank', adventure.raid_rank(c, ch.user_id, d)) end $$;
+    'raidRank', adventure.raid_rank(c, ch.user_id, d), 'relics', coalesce((select jsonb_agg(jsonb_build_array(relic, lv, worn) order by relic) from adventure.relics where user_id = ch.user_id), '[]'),
+    'secrets', coalesce((select jsonb_agg(substr(claim, 8)::int) from adventure.reward_claims where user_id = ch.user_id and claim like 'secret:%'), '[]'), 'special', adventure.special_json(c, ch.user_id, d, wk)) end $$;
 
 -- ───────────────────────── 행동 (레벨 11부터) ─────────────────────────
 create or replace function adventure.act2(u uuid, action text, p jsonb, c jsonb, ch adventure.characters, d date, t timestamptz) returns jsonb language plpgsql as $$
@@ -268,7 +336,7 @@ begin
   when 'craft' then
     perform adventure.need(c, ch, 'forge');
     z := (p->>'set')::int; i := (p->>'slot')::int;
-    perform adventure.fail_if(z not between 0 and 4 or i not between 0 and 5, 'bad_request');
+    perform adventure.fail_if(z not between 0 and jsonb_array_length(g->'sets') - 1 or i not between 0 and 5, 'bad_request');
     perform adventure.fail_if(not adventure.zone_open(c, ch, c->'zones'->z, z), 'locked');
     perform adventure.fail_if(adventure.bag_n(u) >= (c->'item'->>'bagMax')::int, 'bag_full');
     perform adventure.pay(u, (select array_agg(v::int order by o) from jsonb_array_elements_text(g->'craft'->'mats') with ordinality x(v, o)), adventure.kill_gold(c, ch.level, (g->'craft'->>'goldKills')::int));
@@ -354,6 +422,44 @@ begin
     perform adventure.mission(u, 'dungeon', 1); perform adventure.tally(u, 'tower', 1);
     return jsonb_build_object('run', jsonb_build_object('id', b.id, 'seed', b.seed, 'stats', b.stats, 'skills', to_jsonb(b.skills), 'dungeon', 10, 'floor', n), 'field', adventure.tower_floor(c, n));
 
+  -- 특별 탐험 · 주간 지역 보스. 유적의 날에는 문양을 맞혀야 들어간다 (틀려도 횟수는 그대로)
+  when 'special_enter' then
+    s := p->>'kind';
+    perform adventure.fail_if(s is null or s not in ('day', 'week'), 'bad_request');
+    perform adventure.need(c, ch, case s when 'day' then 'special' else 'weekly' end);
+    q := adventure.special_json(c, u, d, (adventure.season_of(t)).id);
+    if s = 'day' and (q->>'kind')::int = 2 and (q->>'left')::int > 0 then perform adventure.fail_if((p->>'answer')::int is distinct from (adventure.puzzle(u, d))[6], 'wrong'); end if;
+    perform adventure.fail_if((q->>(case s when 'day' then 'left' else 'wLeft' end))::int <= 0, 'no_entry');
+    insert into adventure.special_records as r (user_id, kind, period, used) values (u, s, case s when 'day' then d else (adventure.season_of(t)).id end, 1) on conflict (user_id, kind) do update
+      set used = case when r.period = excluded.period then r.used + 1 else 1 end, won = case when r.period = excluded.period then r.won else 0 end, period = excluded.period;
+    update adventure.battle_logs set status = 'abandoned', finished_at = t where user_id = u and status = 'open';
+    insert into adventure.battle_logs (user_id, dungeon, floor, seed, stats, skills, started_at) values (u, case s when 'day' then 11 else 12 end, 1 + (q->>(case s when 'day' then 'kind' else 'boss' end))::int, 1 + floor(random() * 2147483645),
+      adventure.run_stats(c, ch) || jsonb_build_object('lv', ch.level), ch.skills, t) returning * into b;
+    perform adventure.mission(u, 'dungeon', 1); perform adventure.tally(u, 'dun', 1);
+    return jsonb_build_object('run', jsonb_build_object('id', b.id, 'seed', b.seed, 'stats', b.stats, 'skills', to_jsonb(b.skills), 'dungeon', b.dungeon, 'floor', b.floor), 'field', adventure.special_floor(c, b.dungeon, b.floor, ch.level));
+
+  -- 유물 끼우기 · 빼기
+  when 'relic' then
+    perform adventure.need(c, ch, 'relic');
+    i := (p->>'relic')::int; fresh := coalesce((p->>'on')::boolean, false);
+    perform adventure.fail_if(not exists (select 1 from adventure.relics where user_id = u and relic = i), 'bad_request');
+    perform adventure.fail_if(fresh and (select count(*) from adventure.relics where user_id = u and worn and relic <> i) >= (g->'relic'->>'worn')::int, 'full');
+    update adventure.relics set worn = fresh where user_id = u and relic = i;
+    perform adventure.recalc(u);
+    return '{}';
+
+  -- 숨겨진 곳: 그 지역 사냥터 넷을 모두 충분히 탐험한 사람만, 한 번
+  when 'secret' then
+    i := (p->>'i')::int; q := c->'explore'->'secrets'->i;
+    perform adventure.fail_if(i is null or i < 0 or q is null, 'bad_request');
+    z := (q->>'zone')::int;
+    perform adventure.fail_if((select count(*) from adventure.explore e where e.user_id = u and e.field / 4 = z and adventure.explore_pct(c, e) >= (c->'explore'->>'secretPct')::int) < 4, 'not_ready');
+    insert into adventure.reward_claims (user_id, claim) values (u, 'secret:' || i) on conflict do nothing;
+    get diagnostics n = row_count;
+    perform adventure.fail_if(n = 0, 'already');
+    insert into adventure.cosmetics (user_id, kind, code) values (u, 'title', q->>'title') on conflict do nothing;
+    return jsonb_build_object('title', q->>'title') || adventure.gift_mats(u, c, ch, q->'mats', 1) || adventure.give_relic(u, c, ch, (q->>'relic')::int);
+
   when 'raid_rank' then
     q := adventure.raid_rank(c, u, d);
     perform adventure.fail_if(q is null, 'not_ready');
@@ -399,7 +505,8 @@ create or replace function adventure.snapshot(u uuid) returns jsonb language sql
   select jsonb_build_object('characters', (select jsonb_agg(to_jsonb(x)) from adventure.characters x where user_id = u), 'inventory', (select jsonb_agg(to_jsonb(x)) from adventure.inventory x where user_id = u),
     'equipment', (select jsonb_agg(to_jsonb(x)) from adventure.equipment x where user_id = u), 'dungeon_records', (select jsonb_agg(to_jsonb(x)) from adventure.dungeon_records x where user_id = u),
     'pets', (select jsonb_agg(to_jsonb(x)) from adventure.pets x where user_id = u), 'codex', (select jsonb_agg(to_jsonb(x)) from adventure.codex x where user_id = u),
-    'tower_records', (select jsonb_agg(to_jsonb(x)) from adventure.tower_records x where user_id = u), 'cosmetics', (select jsonb_agg(to_jsonb(x)) from adventure.cosmetics x where user_id = u), 'explore', (select jsonb_agg(to_jsonb(x)) from adventure.explore x where user_id = u)) $$;
+    'tower_records', (select jsonb_agg(to_jsonb(x)) from adventure.tower_records x where user_id = u), 'cosmetics', (select jsonb_agg(to_jsonb(x)) from adventure.cosmetics x where user_id = u), 'explore', (select jsonb_agg(to_jsonb(x)) from adventure.explore x where user_id = u),
+    'relics', (select jsonb_agg(to_jsonb(x)) from adventure.relics x where user_id = u), 'special_records', (select jsonb_agg(to_jsonb(x)) from adventure.special_records x where user_id = u)) $$;
 -- 운영자만: 그 주의 사본으로 되돌린다. select adventure.restore('사용자 id', '2026-12-21');
 -- 받은 보상 표시(reward_claims)는 되돌리지 않는다: 같은 보상을 두 번 받지 못하게
 create or replace function adventure.restore(u uuid, wk date) returns void language plpgsql as $$
@@ -409,7 +516,7 @@ begin
   select data into s from adventure.backups where user_id = u and week = wk;
   perform adventure.fail_if(s is null, 'no_backup');
   delete from adventure.equipment where user_id = u;
-  foreach tb in array array['inventory', 'equipment', 'dungeon_records', 'pets', 'codex', 'tower_records', 'cosmetics', 'explore'] loop
+  foreach tb in array array['inventory', 'equipment', 'dungeon_records', 'pets', 'codex', 'tower_records', 'cosmetics', 'explore', 'relics', 'special_records'] loop
     continue when not s ? tb; -- 그 표가 생기기 전의 사본이면 지금 것을 그대로 둔다
     execute format('delete from adventure.%I where user_id = $1', tb) using u;
     if jsonb_typeof(s->tb) = 'array' then execute format('insert into adventure.%I overriding system value select * from jsonb_populate_recordset(null::adventure.%I, $1)', tb, tb) using s->tb; end if;

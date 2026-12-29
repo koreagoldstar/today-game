@@ -10,7 +10,7 @@ const ok = (v, name) => { n++; if (!v) bad++; console.log(v ? "  ok " : "FAIL ",
 const sql = (q, ...args) => fetch("http://127.0.0.1:3457/__test", { method: "POST", body: JSON.stringify({ sql: q, args }) }).then((r) => r.json());
 
 (async () => {
-  const br = await chromium.launch({ channel: "chrome", args: ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"] });
+  const br = await chromium.launch({ channel: "chrome", args: ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist", "--mute-audio"] });
   const context = (w, h) => br.newContext({ viewport: { width: w, height: h }, isMobile: w < 900, hasTouch: w < 900 });
   const enter = async (p) => { await p.click("#start-btn"); await p.waitForSelector("#title", { state: "hidden" }); };
   const page = async (ctx) => { const p = await ctx.newPage(); p.setDefaultTimeout(12000); p.errs = []; p.on("pageerror", (e) => p.errs.push(e.message + ((e.stack || "").match(/\n\s+at ([^\n]+)(\n[^\n]+)?/) || [""])[0])); await p.goto(URL, { waitUntil: "domcontentloaded" }); return p; };
@@ -62,7 +62,7 @@ const sql = (q, ...args) => fetch("http://127.0.0.1:3457/__test", { method: "POS
   await p.click('[data-mkset="0"]'); await p.click('[data-mkslot="2"]'); await p.click("[data-craft]"); await p.waitForSelector("#modal .wow"); await shot(p, "craft"); ok((await inv()) === i1 + 1 && /숲의 수호자 세트/.test(await text(p, "#modal")), "세트 장비 만들기"); await shut(p);
   await p.click("[data-odds]"); ok(/신화/.test(await text(p, "#modal")) && /%/.test(await text(p, "#modal")), "확률 공개"); await shot(p, "odds"); await shut(p);
   await p.click('[data-to="codex"]'); await p.waitForSelector(".dex"); await shot(p, "codex"); ok((await p.locator('.dex .it:not(.empty)').count()) > 0 && (await fits(p)), "도감에 얻은 장비가 채워짐");
-  await p.click('[data-page="5"]'); await idle(p); ok((await p.locator('.dex .it:not(.empty)').count()) >= 1, "세트 도감"); await p.click('[data-page="6"]'); await idle(p); await shot(p, "codex-u");
+  await p.click('[data-page="8"]'); await idle(p); ok((await p.locator('.dex .it:not(.empty)').count()) >= 1, "세트 도감"); await p.click('[data-page="9"]'); await idle(p); await shot(p, "codex-u");
   // 초월
   const gear = (await sql("select item_id from adventure.equipment where user_id=$1 and slot=0", c.user_id))[0].item_id;
   await sql("update adventure.inventory set plus=10 where id=$1", gear); await sql("select adventure.item_calc($1)", gear); await sql("select adventure.recalc($1)", c.user_id);
@@ -108,7 +108,7 @@ const sql = (q, ...args) => fetch("http://127.0.0.1:3457/__test", { method: "POS
   const C = await context(820, 1180), q = await page(C); await q.click("#recover-btn"); await q.fill("#rc", "AAAA-BBBB-CCCC-DDDD"); await q.click('[data-do="yes"]'); await q.waitForFunction(() => /찾지 못했어요/.test(document.querySelector("#modal").textContent)); ok(true, "틀린 코드는 알려 줌"); await shot(q, "recover");
   await q.fill("#rc", code.toLowerCase()); await Promise.all([q.waitForEvent("load"), q.click('[data-do="yes"]')]); await enter(q); await shut(q);
   ok((await text(q, "#h-name")) === (await text(p, "#h-name")), "복구 코드로 다른 기기에서 같은 캐릭터");
-  for (const [t, subs] of [["bag", ["forge", "codex"]], ["hero", ["trait", "pet", "research"]]]) { await q.click(`[data-tab="${t}"]`); for (const s of subs) { await q.click(`[data-to="${s}"]`); await idle(q); ok(await fits(q), "태블릿: " + s); await shot(q, "tab-" + s); } }
+  for (const [t, subs] of [["bag", ["forge", "codex"]], ["hero", ["trait", "pet", "research", "relic"]]]) { await q.click(`[data-tab="${t}"]`); for (const s of subs) { await q.click(`[data-to="${s}"]`); await idle(q); ok(await fits(q), "태블릿: " + s); await shot(q, "tab-" + s); } }
   ok(!q.errs.length, "오류 없음 " + q.errs.join(" | ")); await C.close();
   // 새 코드를 만들면 예전 코드는 못 씀 · 캐릭터가 있는 기기는 먼저 물어봄
   await p.click('[data-tab="hero"]'); await idle(p); await p.click("[data-mycode]"); await p.click('[data-do="fresh"]'); await p.click('[data-do="fresh"]'); await p.waitForFunction((o) => { const e = document.querySelector("#code-now"); return e && e.textContent !== o; }, code); const code2 = await text(p, "#code-now"); await shut(p);

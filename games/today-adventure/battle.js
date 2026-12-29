@@ -30,6 +30,7 @@
       this.guard = 0;
       this.shield = 0; // 보호막이 앞으로 대신 맞아 줄 양
       this.focus = 0;
+      this.slow = 0; // 얼음에 맞으면 기본 공격이 느려진다
       this.gauge = 0;
       this.nth = 0; // 기본 공격을 몇 번 했나
       this.over = 0; // 1 승리 · 2 패배 · 3 시간 초과
@@ -45,7 +46,7 @@
     }
     next() {
       this.w++;
-      this.mobs = this.waves[this.w].map((m) => ({ ...m, max: m.hp, g: 0, n: 0, charge: 0, stun: 0, burn: 0, hits: 0 }));
+      this.mobs = this.waves[this.w].map((m) => ({ ...m, hp: m.wait ? 0 : m.hp, max: m.hp, g: 0, n: 0, charge: 0, stun: 0, burn: 0, hits: 0, wall: 0, open: 0, ph: 0, k: 0 }));
       this.pause = this.F.waveGap;
       this.ev.push({ k: "wave", w: this.w });
     }
@@ -71,7 +72,9 @@
       if (m.boss) up += (X.boss || 0) + Math.min(20 * (X.hunt || 0), m.hits * (X.hunt || 0));
       if (this.hp * 2 < this.s.hp) up += X.rage || 0;
       if (m.hp * 10 < m.max * 3) up += X.exec || 0;
-      v = Math.max(1, div(v * (1000 + up), 1000));
+      v = div(v * (1000 + up), 1000);
+      if (m.wall > 0) v = div(v, 2); else if (m.open > 0) v = div(v * 1300, 1000); // 방패를 두른 동안 · 큰 공격 뒤의 빈틈
+      v = Math.max(1, v);
       m.hits++;
       m.hp = Math.max(0, m.hp - v);
       if (X.dot) for (const o of this.mobs) if (o === m || X.spread) o.burn = 30;
@@ -86,8 +89,8 @@
       this.ev.push({ k: "sting", i: this.mobs.indexOf(m), v, by, dead: m.hp === 0 });
     }
     foe(m, mul) {
-      const a = m.atk, F = this.F;
-      let v = div(div(a * a, a + this.s.def) * mul, 1000);
+      const a = m.atk, F = this.F, P = m.p || {};
+      let v = div(div(a * a, a + (P.far ? div(this.s.def, 2) : this.s.def)) * mul, 1000);
       v = div(v * (900 + this.rnd(201)), 1000);
       const heavy = mul > 1000;
       const guarded = this.guard > 0;
@@ -111,6 +114,7 @@
         this.mp = Math.min(this.F.mpMax, this.mp + this.F.parryMp);
         if (this.X.holy && this.hp > 0) this.mend(this.X.holy);
       }
+      if (P.ice && !miss) this.slow = P.ice;
       this.ev.push({ k: "hurt", i: this.mobs.indexOf(m), v, heavy, guarded, miss, parry: heavy && guarded });
       const back = miss ? 0 : (this.X.thorn || 0) + (guarded && G.way === "counter" ? F.counter : 0);
       if (back && this.hp > 0) this.sting(m, back, "thorn");
@@ -119,6 +123,22 @@
       const v = Math.min(this.s.hp - this.hp, div(this.s.hp * pm, 1000));
       this.hp += v;
       this.ev.push({ k: "heal", v });
+    }
+    /** 재주: 보스의 단계 바뀜 · 동료 부르기 · 회복 · 방패. 기절한 동안에는 쓰지 못한다 */
+    trick(m) {
+      const i = this.mobs.indexOf(m), P = m.p;
+      if (P.ph) {
+        const ph = m.hp * 10 > m.max * 7 ? 0 : m.hp * 10 > m.max * 3 ? 1 : 2;
+        if (ph > m.ph) {
+          m.ph = ph; m.wall = 20;
+          this.ev.push({ k: "phase", i, ph });
+          this.mobs.forEach((o, j) => { if (o.wait && o.wait <= ph) { o.wait = 0; o.hp = o.max; this.ev.push({ k: "call", i: j }); } });
+        }
+      }
+      m.k++;
+      if (P.heal && m.k % 50 === 0) for (const o of this.mobs) if (o.hp > 0) o.hp = Math.min(o.max, o.hp + div(o.max * P.heal, 1000));
+      if (P.heal && m.k % 50 === 0) this.ev.push({ k: "mend", i });
+      if (P.guard && m.k % 60 === 0) { m.wall = 20; this.ev.push({ k: "wall", i }); }
     }
     step() {
       if (this.over) return;
@@ -129,6 +149,7 @@
       for (let i = 0; i < 2; i++) if (this.pcd[i] > 0) this.pcd[i]--;
       if (this.guard > 0) this.guard--;
       if (this.focus > 0) this.focus--;
+      if (this.slow > 0) this.slow--;
       if (this.pause > 0) {
         this.pause--;
         this.queued = null;
@@ -163,7 +184,8 @@
             if (sk.heal) this.mend(sk.heal);
           }
         }
-        this.gauge += this.guard > 0 && this.sk[2].way === "dodge" ? div(this.s.aspd * F.dodgeHaste, 100) : this.s.aspd;
+        const quick = this.guard > 0 && this.sk[2].way === "dodge" ? div(this.s.aspd * F.dodgeHaste, 100) : this.s.aspd;
+        this.gauge += this.slow > 0 ? div(quick, 2) : quick;
         if (this.gauge >= 1000) {
           this.gauge -= 1000;
           const m = this.mobs.find((o) => o.hp > 0);
@@ -177,23 +199,28 @@
         for (const m of this.mobs) if (m.burn > 0) m.burn--;
         for (const m of this.mobs) {
           if (m.hp <= 0 || this.hp <= 0) continue;
+          if (m.wall > 0) m.wall--;
+          if (m.open > 0) m.open--;
           if (m.stun > 0) {
             m.stun--;
             continue;
           }
+          const P = m.p || {};
+          if (m.p) this.trick(m);
           if (m.charge > 0) {
             m.charge--;
-            if (m.charge === 0) this.foe(m, F.heavyMul);
+            if (m.charge === 0) { this.foe(m, m.boss ? F.heavyMul : F.rushMul); if (P.ph) m.open = 15; }
             continue;
           }
-          m.g += m.spd;
+          m.g += div(m.spd * (10 + m.ph), 10);
           if (m.g >= 1000) {
             m.g -= 1000;
             m.n++;
-            if (m.boss && m.n % F.heavyEvery === 0) {
-              m.charge = F.chargeTicks;
+            if (m.boss ? m.n % (m.ph > 1 ? 2 : F.heavyEvery) === 0 : P.rush && m.n % P.rush === 0) {
+              m.charge = m.boss ? F.chargeTicks : F.rushTicks;
               this.ev.push({ k: "charge", i: this.mobs.indexOf(m) });
-            } else this.foe(m, 1000);
+            } else if (P.multi && (!P.ph || m.ph > 0)) { for (let r = 0; r < P.multi; r++) if (this.hp > 0 && m.hp > 0) this.foe(m, div(1200, P.multi)); }
+            else this.foe(m, 1000);
           }
         }
         if (this.hp <= 0) this.end(2);

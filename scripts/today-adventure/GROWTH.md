@@ -23,8 +23,10 @@
 |---|---|
 | `node scripts/today-adventure/test-server.js` | 예전 규칙 전부 · 화면 계산 = 서버 계산 |
 | `node scripts/today-adventure/test-grow.js` | 새 성장 · 잠금 · 중복 · 확률 · 복구 · 사본 |
-| `node scripts/today-adventure/test-upgrade.js` | 운영 중인 옛 서버(b828edf, 다음 배포 뒤에는 그 커밋으로)에 새 SQL 을 두 번 올려도 기존 캐릭터가 그대로 |
+| `node scripts/today-adventure/test-upgrade.js` | 운영 중인 옛 서버(32d8329, 다음 배포 뒤에는 그 커밋으로)에 새 SQL 을 두 번 올려도 기존 캐릭터가 그대로 |
 | `node scripts/test-today-adventure.js` | 예전 화면 전부 + 새 직업 (이름을 주면 그것만) |
+| `node scripts/today-adventure/test-world.js` | 레벨 100 · 새 지역 · 유물 · 특별 탐험 · 숨겨진 곳 · 권한 |
+| `node scripts/test-today-adventure-world.js <phone · small · land · tablet · tabland · pc> [그림 폴더] [사냥터] [a · b · c]` | 레벨 100 화면을 기기마다 |
 | `node scripts/test-today-adventure-grow.js` | 새 화면 전부 (휴대폰 · 태블릿 · PC) |
 | `node scripts/test-monitor.js` | 모니터실 |
 
@@ -50,3 +52,10 @@
 - 여는 조건은 서버 `zone_open` · `field_open`, 화면 `zoneWhy` · `fieldWhy` 두 곳에 있다. 같이 고친다. `characters.old_zone` = 확장 전에 이미 들어갈 수 있던 지역(레벨을 다시 묻지 않음).
 - 예전 화면과 함께 쓸 수 없게 바꾸면 `balance.js` 의 `version` 을 올린다. 서버가 다른 번호의 화면은 아무것도 바꾸지 않고 새로고침하게 한다.
 - 굽기: `blender ... art/fields.py -- <이름>` → `art/pack.py <이름>`. 광산에서 달리는 수레가 있는 맵은 `cart` 그림이 꼭 있어야 한다.
+
+## 레벨 100 확장 (지역 8 · 사냥터 32 · 몬스터 192 · 80층)
+- 설계와 분석: `docs/today-adventure-expansion-plan.md` · `docs/today-adventure-expansion-audit.md`.
+- 몬스터 번호 120~143 · 144~167 은 새 지역의 보통 몬스터, 168~179 정예, 180~191 희귀, 192~ 보스. 뒤에만 더한다.
+- 몬스터 재주(`p`)는 `battle.js` 의 `trick` 과 SQL `replay` 두 곳에 있다. 같이 고치고 `test-server.js` 로 맞춰 본다.
+- 특별 탐험은 던전 번호 11(하루) · 12(한 주)로 `battle_logs` 에 남고, 층은 `special_floor` 가 그때 만든다.
+- 땅을 새로 구우면 `test-today-adventure-world.js` 로 걸어 들어가 볼 것. 광장 한가운데가 돌이거나 방이 끊겨 있으면 화면에서만 드러난다.

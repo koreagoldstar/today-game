@@ -32,7 +32,7 @@
     {
       id: "today-adventure",
       title: "오늘의 모험가",
-      tag: "자는 동안에도 자라는 RPG · 던전 50층",
+      tag: "자는 동안에도 자라는 RPG · 던전 80층",
       href: "/games/today-adventure/",
       thumb: "/assets/thumbs/sm/today-adventure.webp?v=1",
       category: "action",

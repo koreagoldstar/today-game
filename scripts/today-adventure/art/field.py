@@ -560,6 +560,7 @@ BIGS |= {"bigcry1", "bigcry2", "throne", "eldertree", "tomb", "shroomA"}
 if NAME != "temple": GLOWS.pop("column")
 env.PROPS.update({"arch": arch, "hoist": hoist, "cartn": cartn})
 SOLID.update({"arch": 0, "hoist": 0, "cartn": .6})
+import props5; props5.add(NAME, L, SOLID, GLOWS, BIGS, dict(throne=throne, rune=rune, bigcry=bigcry))
 POSTS = {"arch": [(-1.9, 0, .32), (1.9, 0, .32)], "hoist": [(-1.75, -.55, .3), (1.75, -.55, .3)]}
 
 

@@ -103,6 +103,20 @@ create table if not exists adventure.explore (
   primary key (user_id, field)
 );
 
+-- 레벨 100 확장: 몬스터마다 잡은 수 · 던전 보스를 이긴 수 (옛 사본을 되돌려도 되게 비어 있을 수 있다)
+alter table adventure.explore add column if not exists by_mob jsonb;
+-- 유물 · 오늘의 특별 탐험과 주간 지역 보스 (kind: day · week, period 가 바뀌면 다시 센다)
+create table if not exists adventure.relics (
+  user_id uuid not null references adventure.characters(user_id) on delete cascade,
+  relic int not null, lv int not null default 1, worn boolean not null default false, at timestamptz not null default now(),
+  primary key (user_id, relic)
+);
+create table if not exists adventure.special_records (
+  user_id uuid not null references adventure.characters(user_id) on delete cascade,
+  kind text not null, period date not null, used int not null default 0, won int not null default 0, total int not null default 0,
+  primary key (user_id, kind)
+);
+
 -- 사냥터를 20곳으로 나누면서 딱 한 번: 이미 들어갈 수 있던 지역은 계속 열어 두고(old_zone), 지금 레벨에 맞는 사냥터로 옮겨 준다
 do $do$ begin
   if not exists (select 1 from information_schema.columns where table_schema = 'adventure' and table_name = 'characters' and column_name = 'old_zone') then
@@ -121,6 +135,8 @@ create table if not exists adventure.dungeon_records (
   day date, used int not null default 0,
   primary key (user_id, dungeon)
 );
+
+alter table adventure.dungeon_records add column if not exists boss int;
 
 create table if not exists adventure.battle_logs (
   id uuid primary key default gen_random_uuid(),
@@ -506,8 +522,9 @@ begin
     if per[j] > 0 then seen := seen || ids[j]; end if;
     if m->>'kind' = '1' then el_n := el_n + per[j]; elsif m->>'kind' = '2' then ra_n := ra_n + per[j]; end if;
   end loop;
-  insert into adventure.explore as e (user_id, field, kills, elites, rares, found) values (u, h.zone * 4 + h.spot, k, el_n, ra_n, seen) on conflict (user_id, field) do update
-    set kills = e.kills + k, elites = e.elites + el_n, rares = e.rares + ra_n, found = case when seen <@ e.found then e.found else (select array_agg(distinct x order by x) from unnest(e.found || seen) x) end;
+  w := (select jsonb_object_agg(ids[q], per[q]) from generate_series(1, n) q where per[q] > 0);
+  insert into adventure.explore as e (user_id, field, kills, elites, rares, found, by_mob) values (u, h.zone * 4 + h.spot, k, el_n, ra_n, seen, w) on conflict (user_id, field) do update
+    set by_mob = coalesce(e.by_mob, '{}') || (select jsonb_object_agg(key, value::bigint + coalesce((e.by_mob->>key)::bigint, 0)) from jsonb_each_text(w)), kills = e.kills + k, elites = e.elites + el_n, rares = e.rares + ra_n, found = case when seen <@ e.found then e.found else (select array_agg(distinct x order by x) from unnest(e.found || seen) x) end;
   if ch.level >= (c->'grow'->'open'->>'forge')::int then
     ex := case when h.zone = adventure.bless(c, ch, adventure.game_day(t)) then 1 else 0 end;
     xp := xp * (1000 + adventure.ex(ch.ext, 'xp') + ex * (c->'grow'->'bless'->>'pct')::int * 10) / 1000; gold := gold * (1000 + adventure.ex(ch.ext, 'gold') + ex * (c->'grow'->'bless'->>'pct')::int * 10) / 1000;
@@ -529,7 +546,7 @@ begin
   if ra_n > 0 then items := items || adventure.give_item(u, h.zone, (c->'fields'->(h.zone * 4 + h.spot)->'lv'->>1)::int, case when ch.level < (c->'grow'->'open'->>'forge')::int then greatest(1, adventure.pick_rarity(c->'drop'->'floor')) else adventure.pick_rarity(c->'explore'->'rareDrop') end,
     'rare', null, case when ch.level >= (c->'grow'->'open'->>'forge')::int then h.zone end); end if;
   if ra_n > 0 and ch.level >= (c->'grow'->'open'->>'forge')::int and random() * 100 < (c->'explore'->>'uniqPct')::int then
-    items := items || adventure.give_item(u, h.zone, (c->'fields'->(h.zone * 4 + h.spot)->'lv'->>1)::int, 3, 'rare', (c->'grow'->'uniques'->(5 + h.zone)->>'slot')::int, null, 5 + h.zone); end if;
+    items := items || adventure.give_item(u, h.zone, (c->'fields'->(h.zone * 4 + h.spot)->'lv'->>1)::int, 3, 'rare', (c->'grow'->'uniques'->(c->'grow'->'rareUniq'->>h.zone)::int->>'slot')::int, null, (c->'grow'->'rareUniq'->>h.zone)::int); end if;
   perform adventure.mission(u, 'kill', least(k, 100000)::int);
   return jsonb_build_object('kills', k, 'xp', xp, 'gold', gold, 'items', items, 'up', ups, 'sec', el / 1000, 'off', off) || case when got_mats is null then '{}' else jsonb_build_object('mats', got_mats) end;
 end $$;
@@ -551,6 +568,8 @@ declare
   x_holy int := adventure.ex(x_, 'holy'); x_thorn int := adventure.ex(x_, 'thorn'); x_dbl int := adventure.ex(x_, 'dbl'); x_regen int := adventure.ex(x_, 'regen'); counter int := (f->>'counter')::int;
   mmax bigint[]; mb int[]; mh int[]; nth int := 0; up int; crit_ boolean; miss boolean; back int; many int;
   hpmax bigint := (st->>'hp')::int; pot int[] := array[coalesce((st->'pot'->>0)::int, 0), coalesce((st->'pot'->>1)::int, 0)]; pcd int[] := '{0,0}'; ks jsonb := c->'jobs'->coalesce((st->>'job')::int, 0)->'skills';
+  -- 새 지역 몬스터의 재주 (battle.js 의 trick). 없으면 모두 0 이라 예전 층의 결과는 그대로다
+  p_any boolean; p_ph int[]; p_rush int[]; p_far int[]; p_guard int[]; p_heal int[]; p_multi int[]; p_ice int[]; p_wait int[]; mwall int[]; mopen int[]; mph int[]; mk int[]; slow int := 0; ph int; reps int;
 begin
   used := '{0,0}';
   way := coalesce(ks->2->>'way', '');
@@ -565,7 +584,11 @@ begin
       cnt := jsonb_array_length(ws->w);
       select array_agg((m->>'hp')::bigint order by o), array_agg((m->>'atk')::bigint order by o), array_agg((m->>'def')::int order by o), array_agg((m->>'spd')::int order by o), array_agg(m ? 'boss' order by o)
         into mhp, matk, mdef, mspd, mboss from jsonb_array_elements(ws->w) with ordinality q(m, o);
-      mg := array_fill(0, array[cnt]); mn := mg; mch := mg; mst := mg; mb := mg; mh := mg; mmax := mhp; pause := gap;
+      mg := array_fill(0, array[cnt]); mn := mg; mch := mg; mst := mg; mb := mg; mh := mg; mmax := mhp; pause := gap; mwall := mg; mopen := mg; mph := mg; mk := mg;
+      select bool_or(m ? 'p' or m ? 'wait'), array_agg(coalesce((m->'p'->>'ph')::int, 0) order by o), array_agg(coalesce((m->'p'->>'rush')::int, 0) order by o), array_agg(coalesce((m->'p'->>'far')::int, 0) order by o), array_agg(coalesce((m->'p'->>'guard')::int, 0) order by o),
+        array_agg(coalesce((m->'p'->>'heal')::int, 0) order by o), array_agg(coalesce((m->'p'->>'multi')::int, 0) order by o), array_agg(coalesce((m->'p'->>'ice')::int, 0) order by o), array_agg(coalesce((m->>'wait')::int, 0) order by o)
+        into p_any, p_ph, p_rush, p_far, p_guard, p_heal, p_multi, p_ice, p_wait from jsonb_array_elements(ws->w) with ordinality q(m, o);
+      for i in 1..cnt loop if p_wait[i] > 0 then mhp[i] := 0; end if; end loop;
     end if;
     t := t + 1;
     mp := least(mpmax, mp + regen);
@@ -573,6 +596,7 @@ begin
     for i in 1..2 loop if pcd[i] > 0 then pcd[i] := pcd[i] - 1; end if; end loop;
     if guard > 0 then guard := guard - 1; end if;
     if focus > 0 then focus := focus - 1; end if;
+    if slow > 0 then slow := slow - 1; end if;
     iq := 0;
     if ip < ic then
       it := (inp->ip->>0)::int;
@@ -601,7 +625,7 @@ begin
             for i in 1..cnt loop if mhp[i] > 0 then mst[i] := greatest(mst[i], s_stun[k]); end if; end loop;
             hp := least(hpmax, hp + hpmax * s_heal[k] / 1000);
           end if;
-          mul := 1000; gauge := gauge + case when guard > 0 and way = 'dodge' then aspd * haste / 100 else aspd end;
+          mul := 1000; gauge := gauge + case when guard > 0 and way = 'dodge' then aspd * haste / 100 else aspd end / case when slow > 0 then 2 else 1 end;
           if gauge >= 1000 then
             gauge := gauge - 1000;
             for i in 1..cnt loop if mhp[i] > 0 then targets := array[i]; exit; end if; end loop;
@@ -626,7 +650,9 @@ begin
           if hp * 2 < hpmax then up := up + x_rage; end if;
           if mhp[i] * 10 < mmax[i] * 3 then up := up + x_exec; end if;
           mh[i] := mh[i] + 1;
-          mhp[i] := greatest(0, mhp[i] - greatest(1, v * (1000 + up) / 1000));
+          v := v * (1000 + up) / 1000;
+          if mwall[i] > 0 then v := v / 2; elsif mopen[i] > 0 then v := v * 1300 / 1000; end if;
+          mhp[i] := greatest(0, mhp[i] - greatest(1, v));
           if x_dot > 0 then if x_spread > 0 then mb := array_fill(30, array[cnt]); else mb[i] := 30; end if; end if;
           if crit_ then mp := least(mpmax, mp + x_crmp); end if;
           if mhp[i] = 0 and x_chain > 0 then
@@ -642,20 +668,38 @@ begin
       if x_dot > 0 then for i in 1..cnt loop if mb[i] > 0 then mb[i] := mb[i] - 1; end if; end loop; end if;
       for i in 1..cnt loop
         continue when mhp[i] <= 0 or hp <= 0;
+        if mwall[i] > 0 then mwall[i] := mwall[i] - 1; end if;
+        if mopen[i] > 0 then mopen[i] := mopen[i] - 1; end if;
         if mst[i] > 0 then mst[i] := mst[i] - 1; continue; end if;
-        mul := 0;
+        if p_any then
+          if p_ph[i] > 0 then
+            ph := case when mhp[i] * 10 > mmax[i] * 7 then 0 when mhp[i] * 10 > mmax[i] * 3 then 1 else 2 end;
+            if ph > mph[i] then
+              mph[i] := ph; mwall[i] := 20;
+              for q in 1..cnt loop if p_wait[q] > 0 and p_wait[q] <= ph then p_wait[q] := 0; mhp[q] := mmax[q]; end if; end loop;
+            end if;
+          end if;
+          mk[i] := mk[i] + 1;
+          if p_heal[i] > 0 and mk[i] % 50 = 0 then for q in 1..cnt loop if mhp[q] > 0 then mhp[q] := least(mmax[q], mhp[q] + mmax[q] * p_heal[i] / 1000); end if; end loop; end if;
+          if p_guard[i] > 0 and mk[i] % 60 = 0 then mwall[i] := 20; end if;
+        end if;
+        mul := 0; reps := 1;
         if mch[i] > 0 then
           mch[i] := mch[i] - 1;
-          if mch[i] = 0 then mul := heavy; end if;
+          if mch[i] = 0 then mul := case when mboss[i] then heavy else (f->>'rushMul')::int end; end if;
         else
-          mg[i] := mg[i] + mspd[i];
+          mg[i] := mg[i] + mspd[i] * (10 + mph[i]) / 10;
           if mg[i] >= 1000 then
             mg[i] := mg[i] - 1000; mn[i] := mn[i] + 1;
-            if mboss[i] and mn[i] % every = 0 then mch[i] := ct; else mul := 1000; end if;
+            if mboss[i] and mn[i] % (case when mph[i] > 1 then 2 else every end) = 0 then mch[i] := ct;
+            elsif not mboss[i] and p_rush[i] > 0 and mn[i] % greatest(1, p_rush[i]) = 0 then mch[i] := (f->>'rushTicks')::int;
+            elsif p_multi[i] > 0 and (p_ph[i] = 0 or mph[i] > 0) then reps := p_multi[i]; mul := 1200 / reps;
+            else mul := 1000; end if;
           end if;
         end if;
-        if mul > 0 then
-          v := matk[i] * matk[i] / (matk[i] + df) * mul / 1000;
+        for rep in 1..case when mul > 0 then reps else 0 end loop
+          exit when hp <= 0 or mhp[i] <= 0;
+          v := matk[i] * matk[i] / (matk[i] + case when p_far[i] > 0 then df / 2 else df end) * mul / 1000;
           x := x * 48271 % 2147483647; v := v * (900 + x % 201) / 1000;
           v := v * (1000 - x_dr) / 1000; miss := false;
           if x_eva > 0 and mul <= 1000 then x := x * 48271 % 2147483647; miss := x % 1000 < x_eva; end if;
@@ -673,9 +717,11 @@ begin
           end if;
           hp := greatest(0, hp - v);
           if mul > 1000 and k > 0 then mst[i] := stun_t; mp := least(mpmax, mp + parry); if hp > 0 then hp := least(hpmax, hp + hpmax * x_holy / 1000); end if; end if;
+          if p_ice[i] > 0 and not miss then slow := p_ice[i]; end if;
           back := case when miss then 0 else x_thorn + case when k > 0 and way = 'counter' then counter else 0 end end;
           if back > 0 and hp > 0 then mhp[i] := greatest(0, mhp[i] - greatest(1, atk * atk / (atk + mdef[i]) * back / 1000)); end if;
-        end if;
+        end loop;
+        if p_ph[i] > 0 and mul > 1000 then mopen[i] := 15; end if;
       end loop;
       if hp <= 0 then result := 2; ticks := t; dealt := 1000 - ceil(mhp[1] * 1000.0 / (ws->w->0->>'hp')::bigint)::int; return; end if;
       if (select bool_and(q <= 0) from unnest(mhp) q) then
@@ -688,7 +734,7 @@ begin
 end $$;
 
 -- ───────────────────────── 함께 보스 잡기 ─────────────────────────
-create or replace function adventure.raid_boss(d date) returns int language sql immutable as $$ select (d - date '2026-01-05') % 5 $$;
+create or replace function adventure.raid_boss(d date) returns int language sql immutable as $$ select case when d < date '2027-01-04' then (d - date '2026-01-05') % 5 else (d - date '2027-01-04') % 8 end $$; -- 새 보스 셋은 2027-01-04 부터 돌아온다
 create or replace function adventure.raid_max(c jsonb, lv int) returns int language sql immutable as $$ select (c->'raid'->>'hp')::int * lv $$;
 -- 보스는 도전하는 사람의 능력치에 맞춘다: 레벨이 낮아도 똑같이 도움이 된다
 create or replace function adventure.raid_floor(c jsonb, d date, st jsonb) returns jsonb language plpgsql immutable as $$
@@ -737,7 +783,8 @@ begin
   for a in select * from jsonb_array_elements(c->'achievements') loop
     v := case a->>'stat' when 'kills' then ch.kills when 'level' then ch.level when 'plus' then ch.best_plus when 'rarity' then ch.best_rarity when 'floors' then ch.floors else 0 end;
     if v = 0 and ch.level >= (c->'grow'->'open'->>'forge')::int then
-      v := case a->>'stat' when 'codex' then (select count(*) from adventure.codex where user_id = u) when 'pets' then (select count(*) from adventure.pets where user_id = u) when 'tower' then (select best from adventure.tower_records where user_id = u) else 0 end;
+      v := case a->>'stat' when 'codex' then (select count(*) from adventure.codex where user_id = u) when 'pets' then (select count(*) from adventure.pets where user_id = u) when 'tower' then (select best from adventure.tower_records where user_id = u)
+        when 'met' then (select sum(cardinality(e.found)) from adventure.explore e where e.user_id = u) when 'relics' then (select count(*) from adventure.relics where user_id = u) else 0 end;
     end if;
     if v >= (a->>'n')::int then
       insert into adventure.reward_claims (user_id, claim) values (u, a->>'id') on conflict do nothing;
@@ -777,7 +824,7 @@ begin
     'missions', coalesce((select jsonb_object_agg(code, jsonb_build_array(progress, done_at is not null, claimed_at is not null)) from adventure.daily_missions where user_id = u and (day = d and code not like 'w\_%' or day = q.id and code like 'w\_%')), '{}'),
     'resetIn', extract(epoch from ((d + 1)::timestamp + interval '9 hours') at time zone 'Asia/Seoul' - t)::int,
     'dungeons', (select jsonb_agg(jsonb_build_object('best', coalesce(r.best_floor, 0), 'ticks', r.best_ticks, 'left', (c->'dungeon'->>'entriesPerDay')::int - case when r.day = d then r.used else 0 end) order by g)
-      from generate_series(0, 4) g left join adventure.dungeon_records r on r.user_id = u and r.dungeon = g),
+      from generate_series(0, jsonb_array_length(c->'dungeons') - 1) g left join adventure.dungeon_records r on r.user_id = u and r.dungeon = g),
     'season', (select jsonb_build_object('id', s.season_id, 'rank', s.rank, 'xp', s.score) from adventure.leaderboard_snapshots s
       where s.user_id = u and s.kind = 'weekly' and not exists (select 1 from adventure.reward_claims r where r.user_id = u and r.claim = 'season:' || s.season_id) order by s.season_id limit 1), 'code', extract(epoch from pr.code_at)::bigint) || adventure.grow_json(c, ch, d, q.id);
 end $$;
@@ -987,7 +1034,7 @@ begin
 
   when 'enter' then
     z := (p->>'dungeon')::int; f := (p->>'floor')::int;
-    perform adventure.fail_if(z not between 0 and 4 or f not between 1 and 10, 'bad_request');
+    perform adventure.fail_if(z not between 0 and jsonb_array_length(c->'dungeons') - 1 or f not between 1 and 10, 'bad_request');
     perform adventure.fail_if(not adventure.zone_open(c, ch, c->'dungeons'->z, z), 'locked');
     insert into adventure.dungeon_records (user_id, dungeon, day) values (u, z, d) on conflict do nothing;
     update adventure.dungeon_records set day = d, used = 0 where user_id = u and dungeon = z and day is distinct from d;
@@ -1028,7 +1075,7 @@ begin
   when 'finish' then
     select * into b from adventure.battle_logs where id = (p->>'run')::uuid and user_id = u for update;
     perform adventure.fail_if(b.id is null or b.status <> 'open', 'no_run');
-    fl := case when b.floor = 0 then adventure.raid_floor(c, adventure.game_day(b.started_at), b.stats) when b.dungeon = 10 then adventure.tower_floor(c, b.floor) else c->'floors'->(b.dungeon * 10 + b.floor - 1) end;
+    fl := case when b.floor = 0 then adventure.raid_floor(c, adventure.game_day(b.started_at), b.stats) when b.dungeon = 10 then adventure.tower_floor(c, b.floor) when b.dungeon > 10 then adventure.special_floor(c, b.dungeon, b.floor, (b.stats->>'lv')::int) else c->'floors'->(b.dungeon * 10 + b.floor - 1) end;
     perform adventure.fail_if(jsonb_typeof(p->'log') is distinct from 'array' or jsonb_array_length(p->'log') > 400, 'bad_request');
     select * into res from adventure.replay(c, fl, b.stats, b.skills, b.seed, p->'log');
     -- 마신 물약은 이기든 지든 나가든 줄어든다 (창을 닫아 버려진 판만 그대로)
@@ -1055,9 +1102,10 @@ begin
     end if;
     if res.result <> 1 then return jsonb_build_object('win', false, 'result', res.result, 'ticks', res.ticks); end if;
     if b.dungeon = 10 then return adventure.tower_win(u, c, ch, b, fl, res.ticks); end if;
+    if b.dungeon > 10 then return adventure.special_win(u, c, ch, b, res.ticks); end if;
     select * into r from adventure.dungeon_records where user_id = u and dungeon = b.dungeon;
     first := b.floor > r.best_floor;
-    update adventure.dungeon_records set clears = clears + 1, best_floor = greatest(best_floor, b.floor),
+    update adventure.dungeon_records set clears = clears + 1, boss = coalesce(boss, 0) + (b.floor = 10)::int, best_floor = greatest(best_floor, b.floor),
       best_ticks = case when first then res.ticks when b.floor = best_floor then least(best_ticks, res.ticks) else best_ticks end,
       used = case when first then greatest(0, used - 1) else used end where user_id = u and dungeon = b.dungeon;
     x := (fl->>'xp')::bigint; g := (fl->>'gold')::bigint;

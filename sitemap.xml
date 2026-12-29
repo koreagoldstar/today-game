@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://www.todaygame.co.kr/</loc><lastmod>2026-12-13</lastmod><priority>1.0</priority></url>
+  <url><loc>https://www.todaygame.co.kr/</loc><lastmod>2026-12-27</lastmod><priority>1.0</priority></url>
   <url><loc>https://www.todaygame.co.kr/rankings/</loc><lastmod>2026-11-28</lastmod><priority>0.8</priority></url>
   <url><loc>https://www.todaygame.co.kr/fame/</loc><lastmod>2026-11-28</lastmod><priority>0.6</priority></url>
   <url><loc>https://www.todaygame.co.kr/board/</loc><lastmod>2026-11-28</lastmod><priority>0.4</priority></url>
 
-  <url><loc>https://www.todaygame.co.kr/games/today-adventure/</loc><priority>0.7</priority></url>
+  <url><loc>https://www.todaygame.co.kr/games/today-adventure/</loc><lastmod>2026-12-29</lastmod><priority>0.7</priority></url>
   <url><loc>https://www.todaygame.co.kr/games/sneak-home/</loc><lastmod>2026-12-13</lastmod><priority>0.7</priority></url>
   <url><loc>https://www.todaygame.co.kr/games/angry-dino/</loc><lastmod>2026-12-12</lastmod><priority>0.7</priority></url>
   <url><loc>https://www.todaygame.co.kr/games/traffic-hell/</loc><lastmod>2026-12-06</lastmod><priority>0.7</priority></url>
@@ -103,9 +103,9 @@
   <url><loc>https://www.todaygame.co.kr/games/ttamogi/</loc><lastmod>2026-12-06</lastmod><priority>0.7</priority></url>
   <url><loc>https://www.todaygame.co.kr/games/memory/</loc><lastmod>2026-12-06</lastmod><priority>0.7</priority></url>
   <url><loc>https://www.todaygame.co.kr/games/diff/</loc><lastmod>2026-12-06</lastmod><priority>0.7</priority></url>
-  <url><loc>https://www.todaygame.co.kr/games/suika/</loc><lastmod>2026-12-06</lastmod><priority>0.8</priority></url>
+  <url><loc>https://www.todaygame.co.kr/games/suika/</loc><lastmod>2026-12-27</lastmod><priority>0.8</priority></url>
   <url><loc>https://www.todaygame.co.kr/games/sokoban/</loc><lastmod>2026-12-06</lastmod><priority>0.7</priority></url>
-  <url><loc>https://www.todaygame.co.kr/games/slide-2048/</loc><lastmod>2026-12-06</lastmod><priority>0.8</priority></url>
+  <url><loc>https://www.todaygame.co.kr/games/slide-2048/</loc><lastmod>2026-12-27</lastmod><priority>0.8</priority></url>
   <url><loc>https://www.todaygame.co.kr/games/tower/</loc><lastmod>2026-12-06</lastmod><priority>0.7</priority></url>
   <url><loc>https://www.todaygame.co.kr/games/fruit-catch/</loc><lastmod>2026-12-06</lastmod><priority>0.7</priority></url>
   <url><loc>https://www.todaygame.co.kr/games/bubble-pop/</loc><lastmod>2026-12-06</lastmod><priority>0.7</priority></url>
