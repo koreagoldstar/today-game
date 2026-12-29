@@ -12,6 +12,8 @@ const play = (run) => { const b = new Battle(B, run, B.floors[run.dungeon * 10 +
   const { db, call, newUser } = L;
   let off = 0;
   const skip = async (s) => { off += s; await L.setClock(off); };
+  // 다음 수요일 낮 12시(한국)부터 시작: 새벽에 돌리면 끝 무렵이 시즌 쉬는 시간(일 23:59 ~ 월 9시)에 걸려 주간 순위가 빈다
+  const now = Date.now() / 1000, WEEK = 7 * 86400; await skip(((6 * 86400 + 3 * 3600 - now) % WEEK + WEEK) % WEEK);
   const u = await newUser(), v = await newUser();
 
   // ── 로그인 없는 계정
