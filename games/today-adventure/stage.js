@@ -68,13 +68,16 @@
     get lite() { return q > 0; },
     /** 2초씩 재서 느리면 화질을 한 칸 낮춘다. 낮춰도 안 빨라지면(절전 30fps 등) 되돌리고 그만둔다 */
     watch() {
-      let n = 0, t0 = 0, slow = 0, was = 0, end = false;
+      let n = 0, t0 = 0, slow = 0, was = 0, end = false, at = "", hold = 0;
       const set = (v) => { q = v; document.documentElement.classList.toggle("adv-lite", q > 0); this.refit(); try { localStorage.setItem(QKEY, JSON.stringify([q, Date.now()])); } catch (_) { /* 기억 못 해도 된다 */ } };
       set(q);
       const tick = (t) => {
         if (end) return;
         requestAnimationFrame(tick);
         if (document.hidden || !game.loop.running) { t0 = 0; return; }
+        // 새 곳을 불러오는 동안 잠깐 끊기는 것은 느린 기기라는 뜻이 아니다
+        if (scene.place !== at || scene.want !== scene.place || scene.mode === "idle") { at = scene.place; hold = t + 4000; }
+        if (t < hold) { t0 = 0; return; }
         if (!t0) { t0 = t; n = 0; return; }
         n++;
         if (t - t0 < 2000) return;

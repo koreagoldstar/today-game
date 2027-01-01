@@ -194,7 +194,15 @@ create unlogged table if not exists adventure.town_presence (
   user_id uuid primary key references adventure.characters(user_id) on delete cascade,
   x real not null, y real not null, say int, say_at timestamptz, seen_at timestamptz not null
 );
+alter table adventure.town_presence add column if not exists field int not null default -1; -- 어느 사냥터에 있는지 (-1 마을)
 create index if not exists town_presence_seen on adventure.town_presence (seen_at desc);
+-- 친구: 내가 등록한 사람 (나만 안다). 지도에는 친구만 보인다
+create table if not exists adventure.friends (
+  user_id uuid not null references adventure.characters(user_id) on delete cascade,
+  friend_id uuid not null references adventure.characters(user_id) on delete cascade,
+  at timestamptz not null default now(), primary key (user_id, friend_id)
+);
+create index if not exists friends_friend on adventure.friends (friend_id);
 -- 함께 보스 잡기: 하루에 보스 하나, 모두가 같은 체력을 깎는다. lv = 지금 몇 번째 힘, hp = 그 힘의 남은 체력
 create table if not exists adventure.raids (day date primary key, lv int not null default 1, hp int not null);
 create table if not exists adventure.raid_hits (
@@ -757,21 +765,42 @@ begin
     'top', coalesce((select jsonb_agg(jsonb_build_object('id', f.public_id, 'name', q.name, 'level', q.level, 'pts', q.pts) order by q.pts desc, q.at) from (select x.user_id, x.pts, x.at, k.name, k.level from adventure.raid_hits x join adventure.characters k using (user_id) where x.day = d and x.pts > 0 order by x.pts desc, x.at limit 5) q join adventure.profiles f using (user_id)), '[]'));
 end $$;
 
--- ───────────────────────── 마을에서 만나기 ─────────────────────────
--- 내 자리를 알리고, 지금 마을에 있는 다른 사람을 받는다. 말은 정해진 번호만 (자유 글 없음)
+-- ───────────────────────── 친구 ─────────────────────────
+-- 친구가 지금 있는 곳. field 가 없으면 접속하지 않았거나 싸우는 중
+create or replace function adventure.friends_json(u uuid) returns jsonb language sql stable as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', f.public_id, 'name', k.name, 'field', q.field, 'x', q.x, 'y', q.y) order by q.field is null, k.name), '[]')
+  from adventure.friends r join adventure.characters k on k.user_id = r.friend_id join adventure.profiles f on f.user_id = r.friend_id
+    left join adventure.town_presence q on q.user_id = r.friend_id and q.seen_at > adventure.clock() - make_interval(secs => (adventure.cfg()->'town'->>'gone')::int)
+  where r.user_id = u $$;
+create or replace function adventure.friend(u uuid, p jsonb) returns jsonb language plpgsql as $$
+declare v uuid;
+begin
+  select k.user_id into v from adventure.profiles f join adventure.characters k using (user_id) where f.public_id = (p->>'id')::uuid;
+  perform adventure.fail_if(v is null or v = u or not exists (select 1 from adventure.characters where user_id = u), 'bad_request');
+  if (p->>'on')::boolean then
+    perform adventure.fail_if((select count(*) from adventure.friends where user_id = u and friend_id <> v) >= 30, 'friend_full');
+    insert into adventure.friends (user_id, friend_id) values (u, v) on conflict do nothing;
+  else delete from adventure.friends where user_id = u and friend_id = v; end if;
+  return adventure.friends_json(u);
+end $$;
+
+-- ───────────────────────── 마을 · 사냥터에서 만나기 ─────────────────────────
+-- 내 자리를 알리고, 지금 같은 곳에 있는 다른 사람을 받는다. 사냥터 번호는 서버가 아는 값만 쓴다. 말은 정해진 번호만 (자유 글 없음)
 create or replace function adventure.town(u uuid, p jsonb) returns jsonb language plpgsql as $$
-declare c jsonb := adventure.cfg(); t timestamptz := adventure.clock(); s int := (p->>'say')::int;
+declare c jsonb := adventure.cfg(); t timestamptz := adventure.clock(); s int := (p->>'say')::int; since timestamptz := t - make_interval(secs => (c->'town'->>'gone')::int);
+  f int := case when (p->>'field')::boolean then (select zone * 4 + spot from adventure.hunting_state where user_id = u) else -1 end;
+  w int := case when f >= 0 then 30 else 15 end; h int := case when f >= 0 then 49 else 20 end; -- 땅의 반 너비 · 반 높이
 begin
   perform adventure.fail_if(not exists (select 1 from adventure.characters where user_id = u) or s not between 0 and (c->'town'->>'says')::int - 1 and s is not null, 'bad_request');
-  insert into adventure.town_presence as o (user_id, x, y, say, say_at, seen_at)
-    values (u, greatest(-15, least(15, coalesce((p->>'x')::real, 0))), greatest(-20, least(20, coalesce((p->>'y')::real, 0))), s, case when s is not null then t end, t)
-    on conflict (user_id) do update set x = excluded.x, y = excluded.y, seen_at = t, say = coalesce(excluded.say, o.say), say_at = coalesce(excluded.say_at, o.say_at);
+  insert into adventure.town_presence as o (user_id, x, y, say, say_at, seen_at, field)
+    values (u, greatest(-w, least(w, coalesce((p->>'x')::real, 0))), greatest(-h, least(h, coalesce((p->>'y')::real, 0))), s, case when s is not null then t end, t, coalesce(f, -1))
+    on conflict (user_id) do update set field = excluded.field, x = excluded.x, y = excluded.y, seen_at = t, say = coalesce(excluded.say, o.say), say_at = coalesce(excluded.say_at, o.say_at);
   if random() < 0.02 then delete from adventure.town_presence where seen_at < t - interval '1 hour'; end if;
-  return jsonb_build_object('n', (select count(*) from adventure.town_presence where user_id <> u and seen_at > t - make_interval(secs => (c->'town'->>'gone')::int)),
+  return jsonb_build_object('n', (select count(*) from adventure.town_presence where user_id <> u and field = coalesce(f, -1) and seen_at > since), 'friends', adventure.friends_json(u),
     'who', coalesce((select jsonb_agg(jsonb_build_object('id', f.public_id, 'name', k.name, 'job', coalesce(k.job, 0), 'decor', k.decor, 'x', q.x, 'y', q.y,
         'say', case when q.say_at > t - interval '7 seconds' then q.say end, 'at', extract(epoch from q.say_at)::bigint,
         'eq', (select coalesce(jsonb_agg(e.slot), '[]') from adventure.equipment e where e.user_id = q.user_id)))
-      from (select * from adventure.town_presence where user_id <> u and seen_at > t - make_interval(secs => (c->'town'->>'gone')::int) order by hashtext(user_id::text) limit (c->'town'->>'show')::int) q
+      from (select * from adventure.town_presence where user_id <> u and field = coalesce(f, -1) and seen_at > since order by hashtext(user_id::text) limit (c->'town'->>'show')::int) q
       join adventure.characters k using (user_id) join adventure.profiles f using (user_id)), '[]'));
 end $$;
 
@@ -1209,6 +1238,7 @@ begin
     if action = 'hall' then return jsonb_build_object('ok', true, 'data', adventure.hall_json()); end if;
     if action = 'codex' then return jsonb_build_object('ok', true, 'data', adventure.codex_json(u)); end if;
     if action = 'recover' then return adventure.recover(au, u, payload, t); end if;
+    if action = 'friend' then return jsonb_build_object('ok', true, 'data', adventure.friend(u, payload)); end if;
     if action = 'town' then return jsonb_build_object('ok', true, 'data', adventure.town(u, payload)); end if;
     if req is null then return '{"ok":false,"error":"bad_request"}'; end if;
     select response into r from adventure.request_log where user_id = u and request_id = req;

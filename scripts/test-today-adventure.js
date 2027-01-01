@@ -443,7 +443,7 @@ ok(await p.evaluate(async () => { const s = ADV_STAGE.scene; for (const [i, f] o
     const see = (p, n) => p.waitForFunction((k) => [...ADV_STAGE.scene.guests.values()].some((g) => g.im && g.tag.text === k), n, { timeout: 20000 }).then(() => 1, () => 0);
     const guest = (p, n, f) => p.evaluate(([k, s]) => { const g = [...ADV_STAGE.scene.guests.values()].find((q) => q.im && q.tag.text === k); return g && new Function("g", "return " + s)(g); }, [n, f]);
     ok((await see(a, nb)) && (await see(b, na)), "두 사람이 마을에서 서로 보임 · 이름표");
-    ok(/w2/.test(await guest(a, nb, "g.key")) && /이웃 \d+명/.test(await a.textContent("#ribbon span")), "직업에 맞는 모습 · 지금 있는 사람 수");
+    ok(/w2/.test(await guest(a, nb, "g.key")), "직업에 맞는 모습");
     await b.evaluate(() => { const s = ADV_STAGE.scene, far = [[0, 0], [3, -1], [-3, -1], [0, 7], [4, -5], [-4, -5]].map(([x, y]) => ({ x, y })).filter((q) => s.open(q.x, q.y) && s.folk.every((f) => Math.hypot(f.x - q.x, f.y - q.y) > 2.5)).sort((m, n) => Math.hypot(n.x - s.hero.x, n.y - s.hero.y) - Math.hypot(m.x - s.hero.x, m.y - s.hero.y))[0]; s.walkTo(far); }); await b.waitForTimeout(9000);
     const me = await b.evaluate(() => ({ x: ADV_STAGE.scene.hero.x, y: ADV_STAGE.scene.hero.y })), at = await guest(a, nb, "({ x: g.x, y: g.y })");
     ok(Math.hypot(me.x - at.x, me.y - at.y) < 1.2, `걸어간 자리로 따라 걸음 (${JSON.stringify(me)} · ${JSON.stringify(at)})`);
@@ -453,10 +453,22 @@ ok(await p.evaluate(async () => { const s = ADV_STAGE.scene; for (const [i, f] o
     ok(await a.waitForFunction((k) => [...ADV_STAGE.scene.guests.values()].some((g) => g.bubble && g.tag.text === k && /같이 보스/.test(g.bubble.text)), nb, { timeout: 9000 }).then(() => 1, () => 0), "인사말이 상대 화면에 말풍선으로");
     ok(await b.evaluate(() => !!ADV_STAGE.scene.hero.bubble), "내 머리 위에도 말풍선");
     if (process.env.SHOT) { await a.evaluate(() => { const s = ADV_STAGE.scene, g = [...s.guests.values()][0]; s.walkTo({ x: g.x + 1.6, y: g.y - 0.6 }); }); await a.waitForTimeout(2500); await a.screenshot({ path: "scratch/adventure/meet-390.png" }); await b.screenshot({ path: "scratch/adventure/meet-1280.png" }); }
-    const id = await guest(a, nb, "g.id"); await a.evaluate((i) => ADV_STAGE.emit("pal", i), id); await a.waitForSelector("#modal .pose"); ok((await a.textContent("#modal")).includes(nb), "이웃을 누르면 그 사람 소개"); await a.click("#modal .x");
+    const id = await guest(a, nb, "g.id"); await a.evaluate((i) => ADV_STAGE.emit("pal", i), id); await a.waitForSelector("#modal .pose"); ok((await a.textContent("#modal")).includes(nb), "이웃을 누르면 그 사람 소개");
+    await a.click('#modal [data-do="friend"]'); await a.waitForFunction(() => /친구 끊기/.test(document.querySelector("#modal").textContent)); ok(await fits(a), "소개 창에서 친구 등록"); await a.click("#modal .x");
     ok((await a.evaluate(() => ADV_STAGE.fps)) > 45, `사람이 있어도 부드러움 ${Math.round(await a.evaluate(() => ADV_STAGE.fps))}fps`);
     await field(b); ok(await a.waitForFunction((k) => ![...ADV_STAGE.scene.guests.values()].some((g) => g.im && g.tag.text === k), nb, { timeout: 25000 }).then(() => 1, () => 0), "사냥 나가면 마을에서 사라짐");
-    ok((await b.evaluate(() => ADV_STAGE.scene.guests.size)) === 0 && !/이웃/.test(await b.textContent("#ribbon span")), "사냥터에는 이웃이 없음");
+    ok(!(await guest(b, na, "1")), "마을에 있는 사람은 사냥터에서 안 보임");
+    await field(a); ok((await see(a, nb)) && (await see(b, na)), "같은 사냥터에 가면 서로 보임");
+    await b.evaluate(() => { const s = ADV_STAGE.scene; s.walkTo(s.near(s.hero.x + 4, s.hero.y + 1)); }); await b.waitForTimeout(9000);
+    const fm = await b.evaluate(() => ({ x: ADV_STAGE.scene.hero.x, y: ADV_STAGE.scene.hero.y })), fa = await guest(a, nb, "({ x: g.x, y: g.y })");
+    ok(Math.hypot(fm.x - fa.x, fm.y - fa.y) < 1.5, `사냥터에서도 따라 걸음 (${JSON.stringify(fm)} · ${JSON.stringify(fa)})`);
+    ok(!/이웃/.test(await a.textContent("#ribbon span")) && (await a.evaluate(() => ADV_STAGE.scene.mobs.length)) > 0, "지도 이름에 이웃 수 없음 · 몬스터는 그대로");
+    await a.click("#ribbon"); await a.click('[data-do="world"]'); ok(/친구 1명/.test(await a.textContent('.pin[data-z="0"]')) && /친구 1명/.test(await a.textContent('.spots button.on')) && (await a.textContent('#modal [data-do="pal"]')).includes(nb) && (await fits(a)), "세계 지도에 친구가 있는 곳");
+    if (process.env.SHOT) await a.screenshot({ path: "scratch/adventure/meet-map-390.png" }); await a.click('[data-do="area"]'); if (process.env.SHOT) { await a.waitForTimeout(400); await a.screenshot({ path: "scratch/adventure/meet-area-390.png" }); } await a.click("#modal .x");
+    await b.click("#ribbon"); await b.click('[data-do="world"]'); ok(!/친구 \d|명/.test(await b.textContent('.pin[data-z="0"]')) && !(await b.locator('#modal [data-do="pal"]').count()), "등록하지 않은 사람은 지도에 안 보임"); await b.click("#modal .x");
+    if (process.env.SHOT) { await a.evaluate(() => { const s = ADV_STAGE.scene, g = [...s.guests.values()][0]; s.walkTo(s.near(g.x - 1.6, g.y - 0.6)); }); await a.waitForTimeout(3000); await a.screenshot({ path: "scratch/adventure/meet-field-390.png" }); await b.screenshot({ path: "scratch/adventure/meet-field-1280.png" }); }
+    ok((await a.evaluate(() => ADV_STAGE.fps)) > 45, `사냥터에 이웃이 있어도 부드러움 ${Math.round(await a.evaluate(() => ADV_STAGE.fps))}fps`);
+    await a.click("[data-home]"); await a.waitForFunction(() => ADV_STAGE.scene.mode === "town"); ok(!(await a.evaluate((k) => [...ADV_STAGE.scene.guests.values()].some((g) => g.im && g.tag.text === k), nb)), "마을로 돌아오면 사냥터 이웃은 안 보임");
     for (const p of [a, b]) { ok(!p.errs.length, "오류 없음 " + p.errs.join(" | ")); await p.context().close(); }
   }
 

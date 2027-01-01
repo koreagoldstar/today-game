@@ -12,7 +12,14 @@
   const once = (k, f) => (memo[k] = memo[k] || f().catch((e) => { delete memo[k]; throw e; }));
   const json = (n) => once("j:" + n, () => fetch(DIR + n + ".json" + VER).then((r) => { if (!r.ok) throw new Error(n); return r.json(); }));
   const image = (n) => once("i:" + n, async () => { const i = new Image(); i.src = DIR + n + ".webp" + VER; await i.decode(); return i; });
-  const sheet = async (n) => { const [img, frames] = await Promise.all([image(n), json(n)]); return { img, frames }; };
+  // 몬스터 그림은 한 장이 10MB 안팎이라 최근에 쓴 것만 기억한다. 화면에 있는 것은 화면이 갖고 있고, 잊은 그림은 브라우저 저장본에서 다시 읽는다
+  const KEEP = 14, recent = new Set();
+  const sheet = async (n) => {
+    recent.delete(n); recent.add(n);
+    if (recent.size > KEEP) { const old = recent.values().next().value; recent.delete(old); delete memo["i:" + old]; }
+    const [img, frames] = await Promise.all([image(n), json(n)]);
+    return { img, frames };
+  };
 
   // shortcut: 지금은 첫 단계 장비 그림만 있다. 윗단계 장비를 구우면 여기에 단계별 이름을 더한다.
   // 무기 · 옷 · 모자는 직업(0 전사 · 1 궁수 · 2 마법사 · 3 성기사 · 4 무투가)마다 다르고, 장갑 · 신발은 같다
@@ -109,6 +116,7 @@
       og.putImageData(im, fx, fy);
       if (++done % (pick ? 6 : 24) === 0) await pause(); // 화면이 멈추지 않게 나눠서
     }
+    L.forEach((l) => { delete memo["i:hero-" + l]; delete memo[`i:hero-${l}-d`]; }); // 합친 뒤에는 재료 그림을 들고 있지 않는다 (다섯 직업이면 370MB)
     return { img: out, frames };
   }
 

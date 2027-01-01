@@ -47,7 +47,7 @@
     // 같은 요청 번호로 다시 보내니, 답만 못 받은 경우에도 두 번 지급되지 않는다
     for (let i = 0; ; i++) {
       const { data, error, status } = await sb.rpc("adv_call", { action, req, payload });
-      if (!error) { setOnline(true); return data; }
+      if (!error) { if (action !== "town") setOnline(true); return data; } // 이웃 자리 소식은 연결 복구로 치지 않는다: 밀린 보상이 확정돼야 복구
       if (status >= 400 && status < 500) return { ok: false, error: status === 401 || status === 403 ? "auth" : "bad_request" };
       setOnline(false);
       if (i >= 2) return { ok: false, error: "net" };

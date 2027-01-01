@@ -235,6 +235,22 @@ const play = (run) => { const b = new Battle(B, run, B.floors[run.dungeon * 10 +
     await skip(16); q = await call(a, "town", {}); check("마을: 소식이 끊기면 사라짐", q.data.n === 0 && q.data.who.length === 0, q);
     const many = []; for (let i = 0; i < 16; i++) { const x = await newUser(); await call(x, "boot"); many.push(call(x, "town", { x: i - 8, y: 0 })); } await Promise.all(many);
     q = await call(a, "town", {}); check("마을: 수는 모두 세고 화면에는 12명까지", q.data.n === 16 && q.data.who.length === 12, [q.data.n, q.data.who.length]);
+    // 사냥터: 서버가 아는 곳이 같은 사람끼리만 보인다
+    await call(b, "town", { x: 99, y: 99, field: true }); q = await call(a, "town", { x: 1, y: 30, field: true }); const near = q.data.who;
+    check("사냥터: 같은 사냥터 사람만 보임 · 자리는 사냥터 안으로", near.length === 1 && near[0].id === ids[1] && near[0].x === 30 && near[0].y === 49 && q.data.n === 1, q);
+    check("친구: 등록 전에는 지도에 아무도 없음", q.data.friends.length === 0 && !("where" in q.data), q.data.friends);
+    await db.query("update adventure.hunting_state set spot = 1 where user_id = $1", [b]); await call(b, "town", { field: true, zone: 0, spot: 0 });
+    q = await call(a, "town", { field: true }); check("사냥터: 다른 사냥터 사람은 안 보임 · 보낸 번호는 무시", q.data.n === 0 && !q.data.who.length, q);
+    q = await call(c, "town", {}); check("사냥터: 사냥 나간 사람은 마을에서 안 보임", !q.data.who.some((w) => w.id === ids[1] || w.id === ids[0]), q);
+    q = await call(a, "friend", { id: ids[1], on: true }); check("친구: 등록하면 있는 곳이 보임", q.ok && q.data.length === 1 && q.data[0].id === ids[1] && q.data[0].field === 1, q);
+    await call(a, "friend", { id: ids[1], on: true }); q = await call(a, "town", { field: true }); check("친구: 두 번 눌러도 하나 · 다른 사냥터에 있어도 지도에는 보임", q.data.friends.length === 1 && q.data.friends[0].field === 1 && !q.data.who.length, q);
+    check("친구: 상대 목록에는 저절로 생기지 않음", (await call(b, "town", { field: true })).data.friends.length === 0);
+    check("친구: 나 · 없는 사람 · 이상한 값은 거절", (await call(a, "friend", { id: ids[0], on: true })).error === "bad_request" && (await call(a, "friend", { id: "00000000-0000-4000-8000-000000000000", on: true })).error === "bad_request" && (await call(a, "friend", { id: "x", on: true })).error === "bad_request" && (await call(a, "friend", {})).error === "bad_request");
+    await skip(16); q = await call(a, "town", { field: true }); check("친구: 접속이 끊기면 쉬는 중", q.data.friends.length === 1 && q.data.friends[0].field === null, q);
+    q = await call(a, "friend", { id: ids[1], on: false }); check("친구: 끊으면 사라짐", q.ok && q.data.length === 0, q);
+    for (let i = 0; i < 12; i++) await call(await newUser(), "boot");
+    await db.query("insert into adventure.friends (user_id, friend_id) select $1, user_id from adventure.characters where user_id not in ($1, $2) limit 30", [a, b]);
+    const fn = (await db.query("select count(*)::int n from adventure.friends where user_id = $1", [a])).rows[0].n; check("친구: 30명까지", fn === 30 && (await call(a, "friend", { id: ids[1], on: true })).error === "friend_full", fn);
   }
 
   // ── 함께 보스 잡기

@@ -23,7 +23,7 @@
   const statText = (k, v) => (k === "crit" ? (v / 10).toFixed(1) + "%" : k === "aspd" ? (v / 100).toFixed(2) : num(v));
   const ERR = {
     net: "연결이 불안정해요. 잠시 뒤에 다시 해 주세요.", auth: "다시 접속해 주세요.", old: "게임이 새로워졌어요! 화면을 새로고침해 주세요.", bad_request: "처리하지 못했어요. 다시 해 주세요.", rate: "조금만 천천히 눌러 주세요.", locked: "아직 잠겨 있어요.", wrong: "문양이 맞지 않아요. 순서를 다시 살펴보세요!", full: `유물은 ${B.grow.relic.worn}개까지 낄 수 있어요. 하나를 먼저 빼 주세요.`,
-    no_item: "장비를 찾을 수 없어요.", no_gold: "골드가 모자라요.", pot_full: `물약은 종류마다 ${B.shop.cap}개까지 들고 다닐 수 있어요.`, max: "이미 최고 단계예요.", bag_full: "가방이 가득 찼어요.", no_entry: "오늘 입장 횟수를 다 썼어요. 오전 9시에 다시 채워져요.", no_potion: "물약이 없어요. 마을 상점에서 살 수 있어요.", no_run: "끝난 전투예요.",
+    no_item: "장비를 찾을 수 없어요.", no_gold: "골드가 모자라요.", friend_full: "친구는 30명까지 등록할 수 있어요.", pot_full: `물약은 종류마다 ${B.shop.cap}개까지 들고 다닐 수 있어요.`, max: "이미 최고 단계예요.", bag_full: "가방이 가득 찼어요.", no_entry: "오늘 입장 횟수를 다 썼어요. 오전 9시에 다시 채워져요.", no_potion: "물약이 없어요. 마을 상점에서 살 수 있어요.", no_run: "끝난 전투예요.",
     not_ready: "아직 받을 수 없어요.", already: "이미 받았어요.", bad_name: "이름은 한글 · 영어 · 숫자 2~10자로 지어 주세요.", name_taken: "이미 있는 이름이에요.", no_mats: "재료가 모자라요.", no_point: "특성 점수가 모자라요.", too_soon: "이름은 하루에 한 번 바꿀 수 있어요.",
   };
 
@@ -31,7 +31,7 @@
   let place = "town", autoHunt = store("autohunt") === "1", killed = {}, today = { kills: 0, xp: 0, gold: 0, at: Date.now() };
   let view = { d: null, f: 1, sort: "power", r: -1, kind: "power", j: 0, bag: "", hero: "" };
   let hp = 1, hurtAt = 0; // 필드 체력 (0~1)
-  let crowd = 0; // 지금 마을에 있는 다른 사람 수
+  let friends = []; // 내가 등록한 친구와 지금 있는 곳 (field: -1 마을, 0~ 사냥터, 없으면 쉬는 중)
   const popups = [];
 
   function store(k, v) { try { if (v === undefined) return localStorage.getItem("today-adventure-" + k); localStorage.setItem("today-adventure-" + k, v); } catch (_) { return null; } }
@@ -206,7 +206,7 @@
     $("#h-hpt").textContent = num(me.hp);
     $("#tabs").hidden = f;
     $("#ribbon").hidden = f;
-    $("#ribbon span").textContent = place === "town" ? "새벽마을" + (crowd ? ` · 이웃 ${crowd}명` : "") : B.fields[hereF()].name;
+    $("#ribbon span").textContent = place === "town" ? "새벽마을" : B.fields[hereF()].name;
     if (f) return;
     if (inHunt) drawDeck(claim); else drawPanel();
     fold(dots);
@@ -265,7 +265,7 @@
   function travel(to) {
     if (place === to || battle) return;
     act("sync", {}, true); // 떠나기 전까지 잡은 것을 정산
-    place = to; tab = "hunt"; killed = {};
+    place = to; tab = "hunt"; killed = {}; moved();
     wipe(); stand(); render();
     toast(to === "town" ? "새벽마을에 돌아왔어요." : `${B.fields[hereF()].name}${autoHunt ? " · 자동 사냥 중" : " · 몬스터를 누르면 싸워요"}`);
   }
@@ -341,7 +341,8 @@
     const name = (t, [x, y], c) => { if (zoom) return; g.font = "22px Jua, sans-serif"; g.textAlign = "center"; g.lineWidth = 6; g.strokeStyle = "#2b1d33"; const w = g.measureText(t).width / 2 + 6; x = Math.min(W - w, Math.max(w, x)); y = y < 60 ? y + 34 : y - 18; g.strokeText(t, x, y); g.fillStyle = c; g.fillText(t, x, y); };
     const u = zoom ? 7 : 9;
     if (S.mode === "hunt") S.mobs.forEach((q) => q.dead || dot(q, u * (q.D.kind ? 1.25 : zoom ? 1 : 0.6), ["", "#c23bff", "#ffe45c"][q.D.kind || 0] || S.danger(q.D.lv - me.level)));
-    if (place === "town") { S.guests.forEach((a) => a.im && dot(a, u, "#a45cf0")); S.folk.forEach((a) => name(STORY.folk[a.n].split(" ").pop(), dot(a, u, "#3fb765"), "#d5ffd9")); name("사냥터", dot({ x: 0, y: 11.6 }, u * 1.3, "#f5a623"), "#ffe28a"); }
+    friends.forEach((f) => { if (f.field === (place === "town" ? -1 : hereF())) { const g = S.guests.get(f.id); name(f.name, dot(g && g.im ? g : f, u, "#ff5fae"), "#ffd3e8"); } }); // 이웃은 그리지 않고 친구만
+    if (place === "town") { S.folk.forEach((a) => name(STORY.folk[a.n].split(" ").pop(), dot(a, u, "#3fb765"), "#d5ffd9")); name("사냥터", dot({ x: 0, y: 11.6 }, u * 1.3, "#f5a623"), "#ffe28a"); }
     if (S.mode === "hunt" && !zoom) for (const id of S.kinds) { // 종마다 모여 사는 높이에 레벨을 적는다
       const y = ((m.h / 2 - S.band(id)) / m.h) * H, t = "Lv." + B.mobs[id].lv, i = S.kinds.indexOf(id);
       g.font = "20px Jua, sans-serif"; g.textAlign = i % 2 ? "right" : "left"; g.lineWidth = 5; g.strokeStyle = "#2b1d33"; g.strokeText(t, i % 2 ? W - 10 : 10, y); g.fillStyle = S.danger(B.mobs[id].lv - me.level); g.fillText(t, i % 2 ? W - 10 : 10, y);
@@ -371,7 +372,7 @@
     if (why) return toast(why + ".");
     STAGE.scene.via = hereF();
     if (!(await act("zone", { zone: to >> 2, spot: to & 3 }))) { STAGE.scene.via = null; return; }
-    killed = {}; wipe(); toast(`${B.fields[to].name}에 도착했어요!`);
+    killed = {}; moved(); render(); wipe(); toast(`${B.fields[to].name}에 도착했어요!`);
   });
   /** 사냥터 하나의 몬스터 그림: 아직 못 만난 것은 그림자로 */
   const book = (f, n) => { const seen = exp(f)[3]; return `<div class="book">${B.fields[f].mobs.map((i) => { const m = B.mobs[i], got = seen.includes(i); return `<figure class="${got ? "" : "unseen"} k${m.kind || 0}"><div class="live">${mobArt(m.art, m.tint)}</div>${got || !m.kind ? m.name : "???"}<small>${["", "정예 · ", "희귀 · "][m.kind || 0]}Lv.${m.lv}</small>${n ? `<small>${num(n[i] || 0)}마리</small>` : ""}</figure>`; }).join("")}</div>`; };
@@ -381,7 +382,7 @@
     sound("tap");
     const here = place === "town" ? -1 : hereF(), hz = here < 0 ? -1 : here >> 2;
     let on = to ?? here, f = to ?? (here < 0 ? hereF() : here); // on: 고른 곳(사냥터, 마을은 -1)
-    const pin = (i, name, [x, y], why) => { const now = i === (on < 0 ? -1 : on >> 2), all = i < 0 ? 0 : Math.floor([0, 1, 2, 3].reduce((n, k) => n + exp(i * 4 + k)[5], 0) / 4); return `<button type="button" class="pin ${now ? "on" : ""} ${why ? "lock" : ""} ${i === hz ? "here" : ""}" style="left:${x}%;top:${y}%" data-do="see" data-z="${i}" aria-label="${name}${i === hz ? " · 지금 여기" : ""}${why ? " · " + why : ""}">${i === hz ? "<em>지금 여기</em>" : ""}${name}<small>${i < 0 ? "상점 · 길드 · 대장간" : why ? `Lv.${B.zones[i].minLevel} 잠김` : `탐험 ${all}%${[0, 1, 2, 3].some((k) => canQuest(i * 4 + k)) ? " · 보상!" : ""}`}</small></button>`; };
+    const pin = (i, name, [x, y], why) => { const now = i === (on < 0 ? -1 : on >> 2), all = i < 0 ? 0 : Math.floor([0, 1, 2, 3].reduce((n, k) => n + exp(i * 4 + k)[5], 0) / 4); return `<button type="button" class="pin ${now ? "on" : ""} ${why ? "lock" : ""} ${i === hz ? "here" : ""}" style="left:${x}%;top:${y}%" data-do="see" data-z="${i}" aria-label="${name}${i === hz ? " · 지금 여기" : ""}${why ? " · " + why : ""}">${i === hz ? "<em>지금 여기</em>" : ""}${name}<small>${i < 0 ? "상점 · 길드 · 대장간" + pals([-1]) : why ? `Lv.${B.zones[i].minLevel} 잠김` : `탐험 ${all}%${[0, 1, 2, 3].some((k) => canQuest(i * 4 + k)) ? " · 보상!" : ""}${pals([0, 1, 2, 3].map((k) => i * 4 + k))}`}</small></button>`; };
     /** 숨겨진 곳: 그 지역 사냥터 넷을 충분히 둘러보면 찾을 수 있다 */
     const secret = (z) => {
       const i = B.explore.secrets.findIndex((q) => q.zone === z), q = B.explore.secrets[i], need = B.explore.secretPct;
@@ -393,7 +394,7 @@
     const about = () => {
       if (on < 0) return `<h3>새벽마을</h3><p>물약과 장비를 사고, 이야기를 듣고, 전직할 수 있는 안전한 곳이에요.</p>`;
       const F = B.fields[on], z = F.zone, x = exp(on), why = fieldWhy(on), set = B.grow.sets[z], floor = B.floors.find((q) => q.lv >= F.lv[0]) || B.floors[B.floors.length - 1], v = { kills: x[0], elites: x[1], rares: x[2], pct: x[5] };
-      return `<div class="spots">${[0, 1, 2, 3].map((k) => { const i = z * 4 + k, q = B.fields[i], w = fieldWhy(i); return `<button type="button" class="${i === on ? "on" : ""} ${w ? "lock" : ""} ${canQuest(i) ? "dot" : ""}" data-do="pick" data-f="${i}" aria-pressed="${i === on}">${q.name}<small>${w ? "잠김 · " : ""}Lv.${q.lv[0]}~${q.lv[1]}${w ? "" : ` · ${exp(i)[5]}%`}</small></button>`; }).join("")}</div>
+      return `<div class="spots">${[0, 1, 2, 3].map((k) => { const i = z * 4 + k, q = B.fields[i], w = fieldWhy(i); return `<button type="button" class="${i === on ? "on" : ""} ${w ? "lock" : ""} ${canQuest(i) ? "dot" : ""}" data-do="pick" data-f="${i}" aria-pressed="${i === on}">${q.name}<small>${w ? "잠김 · " : ""}Lv.${q.lv[0]}~${q.lv[1]}${w ? "" : ` · ${exp(i)[5]}%`}${pals([i])}</small></button>`; }).join("")}</div>
         <h3>${F.name}</h3><p>${F.about}</p><p class="muted">권장 전투력 ${num(floor.power)} · 나 <b class="${me.power >= floor.power ? "up" : "down"}">${num(me.power)}</b></p>
         <div class="bar ex"><i style="transform:scaleX(${x[5] / 100})"></i><span>탐험도 ${x[5]}%</span></div>${book(on)}
         <p class="muted">${me.level >= B.grow.open.forge ? `${set.name} 세트가 나와요 · 희귀 몬스터는 꼭 세트를 주고, ${B.explore.uniqPct}% 확률로 「${B.grow.uniques[B.grow.rareUniq[z]].name}」도 줘요.` : "희귀 몬스터는 꼭 장비를 하나 떨어뜨려요."} 정예와 희귀는 직접 사냥할 때 잡을 수 있어요.</p>
@@ -402,14 +403,14 @@
     };
     const tabs = () => `<div class="wrap map-tabs">${[["area", "내 위치"], ["world", "세계 지도"]].map(([k, n], i) => `<button type="button" class="btn sm ${area === !i ? "gold" : "dim"}" data-do="${k}" aria-pressed="${area === !i}">${n}</button>`).join("")}</div>`;
     const html = () => {
-      if (area) return `${tabs()}<h2>${here < 0 ? "새벽마을" : B.fields[here].name}</h2><canvas id="area" width="560" height="${STAGE.scene.overview().height}" role="img" aria-label="지역 지도: 누른 곳으로 걸어가요"></canvas><p class="key"><i style="--c:#2f7bff"></i>나 ${here < 0 ? '<i style="--c:#3fb765"></i>마을 사람 <i style="--c:#a45cf0"></i>이웃' : '<i style="--c:#c4ccd6"></i>쉬운 <i style="--c:#fff"></i>알맞은 <i style="--c:#ff7d66"></i>위험한 몬스터 <i style="--c:#c23bff"></i>정예 <i style="--c:#ffe45c"></i>희귀'} <i style="--c:#f5a623"></i>다른 곳으로 가는 길</p><p class="muted">지도를 누르면 그곳으로 걸어가요.</p>`;
+      if (area) return `${tabs()}<h2>${here < 0 ? "새벽마을" : B.fields[here].name}</h2><canvas id="area" width="560" height="${STAGE.scene.overview().height}" role="img" aria-label="지역 지도: 누른 곳으로 걸어가요"></canvas><p class="key"><i style="--c:#2f7bff"></i>나 ${here < 0 ? '<i style="--c:#3fb765"></i>마을 사람 <i style="--c:#ff5fae"></i>친구' : '<i style="--c:#c4ccd6"></i>쉬운 <i style="--c:#fff"></i>알맞은 <i style="--c:#ff7d66"></i>위험한 몬스터 <i style="--c:#c23bff"></i>정예 <i style="--c:#ffe45c"></i>희귀 <i style="--c:#ff5fae"></i>친구'} <i style="--c:#f5a623"></i>다른 곳으로 가는 길</p><p class="muted">지도를 누르면 그곳으로 걸어가요.</p>${palList()}`;
       const why = on >= 0 && fieldWhy(on);
-      return `${tabs()}<div class="wmap"><div class="wm">${pin(-1, "새벽마을", HOME, "")}${B.zones.map((z, i) => pin(i, z.name, SPOT[i], zoneWhy(z))).join("")}</div><div class="wm-info">${about()}<div class="btns">${on >= 0 && !zoneWhy(B.zones[on >> 2]) ? '<button class="btn" data-do="dg">던전 보기</button>' : ""}<button class="btn gold" data-do="go" ${why || on === here ? "disabled" : ""}>${why || (on === here ? "지금 여기예요" : "이곳으로 가기")}</button></div></div></div>`;
+      return `${tabs()}<div class="wmap"><div class="wm">${pin(-1, "새벽마을", HOME, "")}${B.zones.map((z, i) => pin(i, z.name, SPOT[i], zoneWhy(z))).join("")}</div><div class="wm-info">${about()}${palList()}<div class="btns">${on >= 0 && !zoneWhy(B.zones[on >> 2]) ? '<button class="btn" data-do="dg">던전 보기</button>' : ""}<button class="btn gold" data-do="go" ${why || on === here ? "disabled" : ""}>${why || (on === here ? "지금 여기예요" : "이곳으로 가기")}</button></div></div></div>`;
     };
     const again = () => { const y = $("#modal .modal-in").scrollTop; repaint(html()); $("#modal .modal-in").scrollTop = y; };
     const flip = (v) => () => { area = v; repaint(html()); if (v) drawArea($("#area")); };
     modal(html(), {
-      area: flip(true), world: flip(false),
+      area: flip(true), world: flip(false), pal: (b) => { closeModal(); peek(b.dataset.id); },
       see: (b) => { const z = +b.dataset.z; on = z < 0 ? -1 : z === f >> 2 ? f : z * 4; again(); }, // 지역을 누르면 그 지역의 첫 사냥터 (내가 있는 지역이면 그 사냥터)
       pick: (b) => { on = f = +b.dataset.f; again(); },
       claim: async (b) => { const d = await act("quest", { field: on, i: +b.dataset.i }); if (d) { sound("win"); toast(`<i>${ic("quest")}</i>의뢰 보상! 경험치 ${short(d.xp)} · 골드 ${short(d.gold)}`); (d.items || []).forEach(gotItem); again(); } },
@@ -419,6 +420,7 @@
         if (on >= 0 && on !== hereF() && !(await act("zone", { zone: on >> 2, spot: on & 3 }))) return;
         closeModal(); tab = "hunt";
         const to = on < 0 ? "town" : "field";
+        moved();
         if (place === to) { render(); toast(`${B.fields[on].name}에 도착했어요!`); } else travel(to);
       },
     }, { map: 1 });
@@ -448,24 +450,29 @@
       go("dungeon");
     }
   });
-  // ───────────────────────── 마을에서 만나기 ─────────────────────────
+  // ───────────────────────── 마을 · 사냥터에서 만나기 ─────────────────────────
   // 자유롭게 글을 쓰는 창은 없다: 정해진 말의 번호만 주고받는다
   let hi = null, meetT = 0;
+  const pals = (l) => { const n = friends.filter((f) => l.includes(f.field)).length; return n ? `<br>친구 ${n}명` : ""; };
+  const palList = () => (friends.length ? `<p>내 친구</p><div class="wrap">${friends.map((f) => `<button type="button" class="btn sm dim" data-do="pal" data-id="${f.id}">${esc(f.name)}<small style="display:block">${f.field == null ? "쉬는 중" : f.field < 0 ? "새벽마을" : B.fields[f.field].name}</small></button>`).join("")}</div>` : '<p class="muted">사람을 눌러 친구로 등록하면 지도에 보여요.</p>');
+  /** 다른 곳으로 옮겼다: 곧 다시 물어본다 */
+  function moved() { clearTimeout(meetT); meetT = setTimeout(meet, 1500); }
   async function meet() {
     clearTimeout(meetT);
     const S = STAGE.scene;
     let more = false;
-    if (me && place === "town" && !battle && !document.hidden && S && S.hero && S.place === "town") {
+    const at = () => (!me || battle || !S || !S.hero ? null : place === "town" ? (S.mode === "town" ? -1 : null) : S.mode === "hunt" && S.h.info.zone * 4 + S.h.info.spot === hereF() ? hereF() : null), on = at();
+    if (on != null && !document.hidden) {
       const say = hi; hi = null;
-      const r = await NET.ask("town", { x: +S.hero.x.toFixed(1), y: +S.hero.y.toFixed(1), ...(say == null ? {} : { say }) });
-      if (r && r.ok && place === "town" && !battle) {
+      const r = await NET.ask("town", { x: +S.hero.x.toFixed(1), y: +S.hero.y.toFixed(1), field: on >= 0, ...(say == null ? {} : { say }) });
+      if (r && r.ok && at() === on) {
         STAGE.others(r.data.who);
         more = r.data.n > 0;
-        if (crowd !== r.data.n) { crowd = r.data.n; $("#ribbon span").textContent = "새벽마을" + (crowd ? ` · 이웃 ${crowd}명` : ""); }
+        friends = r.data.friends || [];
       }
     }
     clearTimeout(meetT);
-    meetT = setTimeout(meet, more ? 2500 : 5000);
+    meetT = setTimeout(meet, more ? 2500 : on >= 0 ? 8000 : 5000); // 사냥터에 혼자 있으면 뜸하게
   }
   function sayHi() {
     sound("tap");
@@ -712,8 +719,15 @@
   async function peek(id) {
     const r = await NET.ask("peek", { id });
     if (!r || !r.ok || !r.data) return toast(ERR[(r && r.error) || "net"]);
-    const c = r.data;
-    modal(`${c.title ? `<p class="goldt">${esc(c.title)}</p>` : ""}<h2 style="margin:0">${esc(c.name)}</h2><p class="muted">Lv.${c.level} ${B.jobs[c.job || 0].name} · 던전 ${c.floors}층</p><div class="pose live" style="height:190px;margin:8px 0">${heroArt(c)}</div>${statGrid(c)}<div class="loot">${Object.values(c.equip).map((i) => tile(i, "disabled", c.job || 0)).join("")}</div>`);
+    const c = r.data, mine = () => friends.some((f) => f.id === id);
+    const html = () => `${c.title ? `<p class="goldt">${esc(c.title)}</p>` : ""}<h2 style="margin:0">${esc(c.name)}</h2><p class="muted">Lv.${c.level} ${B.jobs[c.job || 0].name} · 던전 ${c.floors}층</p><div class="pose live" style="height:190px;margin:8px 0">${heroArt(c)}</div>${statGrid(c)}<div class="loot">${Object.values(c.equip).map((i) => tile(i, "disabled", c.job || 0)).join("")}</div>${id === me.id ? "" : `<div class="btns"><button type="button" class="btn ${mine() ? "dim" : "gold"}" data-do="friend">${mine() ? "친구 끊기" : "친구 등록"}</button></div>`}`;
+    modal(html(), { friend: async (b) => {
+      b.disabled = true;
+      const on = !mine(), d = await NET.ask("friend", { id, on });
+      if (!d || !d.ok) { b.disabled = false; return toast(ERR[(d && d.error) || "net"] || ERR.net, "#ff6b6b"); }
+      friends = d.data; sound("tap"); toast(on ? `${c.name}님을 친구로 등록했어요! 지도에서 볼 수 있어요.` : "친구를 끊었어요.");
+      if (b.isConnected) repaint(html());
+    } });
   }
   const statGrid = (c) => `<div class="stats6"><div><span>전투력</span>${num(c.power)}</div>${Object.keys(STAT).map((k) => `<div><span>${STAT[k]}</span>${statText(k, c[k])}</div>`).join("")}</div>`;
 

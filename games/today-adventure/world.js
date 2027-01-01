@@ -311,7 +311,8 @@
       if (this.place) this.maps[this.place].tiles.forEach((t) => this.sink(t));
       Object.assign(this, m);
       this.place = name;
-      if (name !== "town") { this.others([]); this.hush(this.hero); }
+      this.others([]);
+      if (name !== "town") this.hush(this.hero);
       this.clearMobs(); this.drops.forEach((d) => d.c.destroy()); this.drops = [];
       // 길로 걸어왔으면 그 길 앞에 선다
       const e = this.exits.find((q) => q.to === this.via) || this.exits[0], s = e ? this.near(e.x, e.y - Math.sign(e.y) * 1.7) : this.near(x, y);
@@ -574,10 +575,10 @@
         const p = at(e);
         const who = first && this.mode === "town" && this.folk.find((q) => abs(p.px.x - q.sx) < 46 && p.px.y < q.sy + 26 && p.px.y > q.sy - q.tall - 14);
         if (who) { this.meet(who); down = false; return; }
-        const pal = first && this.mode === "town" && [...this.guests.values()].find((q) => q.im && abs(p.px.x - q.sx) < 36 && p.px.y < q.sy + 24 && p.px.y > q.sy - 150);
-        if (pal) { this.api.emit("pal", pal.id); down = false; return; }
         const m = first && this.mobs.find((q) => !q.dead && abs(p.px.x - q.sx) < 40 && p.px.y < q.sy + 14 && p.px.y > q.sy - q.K.h - 10);
         if (m) { this.aim(m); down = false; return; }
+        const pal = first && [...this.guests.values()].find((q) => q.im && abs(p.px.x - q.sx) < 36 && p.px.y < q.sy + 24 && p.px.y > q.sy - 150);
+        if (pal) { this.api.emit("pal", pal.id); down = false; return; }
         this.manual = 1.6; this.target = this.guest = null;
         this.hero.path = this.route(this.hero, p);
         const end = this.hero.path[this.hero.path.length - 1];
@@ -602,9 +603,9 @@
       await this.enter("town", rnd(-2.2, 2.2), this.place && this.place !== "town" ? GATE - 1.6 : -4.4);
       if (this.want === "town" && this.mode === "idle") { this.mode = "town"; this.manual = 0; this.fit(); }
     }
-    // ───────── 마을에서 만난 다른 사람 (자리는 서버가 몇 초마다 알려 준다) ─────────
+    // ───────── 마을 · 사냥터에서 만난 다른 사람 (자리는 서버가 몇 초마다 알려 준다) ─────────
     others(list) {
-      const G = this.guests, now = new Map(list.slice(0, this.vw * this.vh > 9e5 ? 12 : 8).map((w) => [w.id, w]));
+      const G = this.guests, big = this.vw * this.vh > 9e5, now = new Map(list.slice(0, this.place === "town" ? (big ? 12 : 8) : big ? 8 : 5).map((w) => [w.id, w]));
       for (const [id, g] of G) if (!now.has(id)) { G.delete(id); this.bye(g); }
       for (const [id, w] of now) {
         const look = "w-guest:" + w.job + SPR.look(Object.fromEntries(w.eq.map((s) => [s, 1])), w.decor, w.job);
@@ -617,7 +618,7 @@
     }
     async arrive(g) {
       const w = g.w, a = this.textures.exists(g.wear) ? null : await SPR.hero(Object.fromEntries(w.eq.map((s) => [s, 1])), w.decor, "walk", w.job).catch(() => null);
-      if (this.guests.get(g.id) !== g || this.place !== "town") return; // 그림을 만드는 사이에 떠났다
+      if (this.guests.get(g.id) !== g) return; // 그림을 만드는 사이에 떠났다
       if (!this.textures.exists(g.wear)) { if (!a) return this.guests.delete(g.id); this.addAtlas(g.wear, a.img, a.frames); this.looks = { ...this.looks, [g.wear]: a.frames }; }
       const A = new Actor(this, g.wear, this.looks[g.wear], N, 0.72), v = Object.assign(A, g, this.near(g.w.x, g.w.y));
       v.play("idle", rnd(1, 1.3), true);
@@ -673,12 +674,7 @@
         if (!this.walk(H, dt, 3.5, "run")) { this.guest = null; H.play("idle", 1.1, true); H.look(a.x - H.x, (a.y - H.y) * this.se, true); a.look(H.x - a.x, (H.y - a.y) * this.se, true); this.api.emit("talk", a.n); }
       } else if (!H.busy) H.play("idle", 1.1, true);
       if (H.anim === "run" && random() < dt * 9) this.em.dust.explode(1, H.sx + rnd(-8, 8), H.sy);
-      for (const g of this.guests.values()) {
-        if (!g.im) continue;
-        if (!this.walk(g, dt, 3.6, "run") && g.anim !== "idle") g.play("idle", 1.1, true);
-        g.tick(dt); g.tag.setPosition(g.sx, g.sy + 16);
-      }
-      for (const a of [H, ...this.guests.values()]) if (a.bubble) { if (this.t > a.hushAt) this.hush(a); else a.bubble.setPosition(a.sx, a.sy - 152); }
+      this.stepGuests(dt);
       const mark = this.api.mark();
       for (const a of this.folk) {
         a.tick(dt);
@@ -687,6 +683,14 @@
         a.bang.setVisible(a.n === mark).setPosition(a.sx, a.sy - a.tall - 26 + sin(this.t * 5) * 5);
       }
       if (H.y > GATE && abs(H.x) < 2) { H.y = GATE - 0.6; H.path = []; this.keys = {}; this.api.emit("gate"); }
+    }
+    stepGuests(dt) {
+      for (const g of this.guests.values()) {
+        if (!g.im) continue;
+        if (!this.walk(g, dt, 3.6, "run") && g.anim !== "idle") g.play("idle", 1.1, true);
+        g.tick(dt); g.tag.setPosition(g.sx, g.sy + 16);
+      }
+      for (const a of [this.hero, ...this.guests.values()]) if (a.bubble) { if (this.t > a.hushAt) this.hush(a); else a.bubble.setPosition(a.sx, a.sy - 152); }
     }
     pace() { return 3.5 * (1 + this.ex("move") / 1000); }
     /** 방향키 · 누른 곳으로 걷기 (마을 · 사냥터 공통). 직접 움직이는 중이면 true */
@@ -779,6 +783,7 @@
     stepHunt(dt) {
       const h = this.h, H = this.hero, st = this.api.stats();
       const ms = h.info.ms[h.idx], eff = h.info.eff / 100, auto = this.api.autoHunt();
+      this.stepGuests(dt);
       h.cool -= dt;
       const sk = this.sk;
       sk.mp = min(B.fight.mpMax, sk.mp + B.fight.mpRegen * 10 * dt);
@@ -1015,7 +1020,7 @@
     // ───────── 던전: battle.js 계산을 0.1초마다 한 걸음씩 ─────────
     async fight(battle, zone, onEnd) {
       await this.ready;
-      this.clearMobs();
+      this.clearMobs(); this.others([]);
       this.mode = "fight";
       // 함께 보스(0층)와 주간 보스(12)는 보스 방 · 탑(10)은 층마다 다른 곳 · 특별 탐험(11)은 나오는 몬스터가 사는 곳
       const n = battle.run.floor, zones = B.zones.length, home = B.mobs[battle.waves[0][0].m]?.field;
