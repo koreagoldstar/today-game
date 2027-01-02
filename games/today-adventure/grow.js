@@ -19,7 +19,7 @@ window.ADV_GROW = (K) => {
   const bar = () => `<button type="button" class="card mats-bar" data-mats aria-label="재료 설명">${mats5()}</button>`;
   const mats5 = () => me().mats.map((n, i) => `<span><i>${ic(MAT[i])}</i>${short(n)}<small>${G.mats[i].name}</small></span>`).join("");
   const SUB = { bag: [["", "장비"], ["forge", "대장간"], ["codex", "도감"]], hero: [["", "정보"], ["trait", "특성"], ["pet", "펫"], ["relic", "유물"], ["research", "연구"]] };
-  const subs = (t) => (on() ? `<div class="seg subs">${SUB[t].map(([k, n]) => `<button type="button" class="chip ${view[t] === k ? "on" : ""} ${dot[k] && dot[k]() ? "dot" : ""}" data-sub="${t}" data-to="${k}" aria-pressed="${view[t] === k}">${n}</button>`).join("")}</div>` : "");
+  const subs = (t) => (on() ? `<div class="seg subs">${SUB[t].map(([k, n]) => `<button type="button" class="chip ${view[t] === k ? "on" : ""} ${dot[k] && dot[k]() ? "dot" : ""}" data-sub="${t}" data-to="${k}" aria-pressed="${view[t] === k}">${n}</button>`).join("")}</div>${t === "hero" ? bar() : ""}` : ""); // 캐릭터 창은 어느 쪽이든 모은 재료가 맨 위에
   const lockCard = (k, name, why) => `<div class="card" style="text-align:center"><i class="big-ic">${ic("lock")}</i><h3>${name}</h3><p>레벨 ${G.open[k]}에 열려요. 지금은 레벨 ${me().level}이에요.</p><p class="muted">${why}</p></div>`;
 
   // ── 장비 ──

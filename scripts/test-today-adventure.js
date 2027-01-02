@@ -514,6 +514,9 @@ ok(await p.evaluate(async () => { const s = ADV_STAGE.scene; for (const [i, f] o
     for (let s = 0; s < 18; s++) await sql("select adventure.give_item($1,2,36,2)", c.user_id);
     await reload(p); await shut(p); await p.click('[data-tab="bag"]'); await p.click("[data-best]"); await p.waitForTimeout(600); await shut(p); await p.click('[data-tab="hunt"]'); await field(p); await p.waitForTimeout(600);
     ok((await p.locator(".field-sk [data-k]").count()) === 4, "네 칸짜리 예전 저장도 그대로 열림");
+    await sql("update adventure.characters set mats='{12,34,5,678,90}' where user_id=$1", c.user_id); await reload(p); await shut(p); await p.click('[data-tab="hero"]');
+    for (const k of await p.locator('[data-sub="hero"]').evaluateAll((l) => l.map((b) => b.dataset.to))) { await p.click(`[data-sub="hero"][data-to="${k}"]`); ok(/빛나는 결정/.test(await p.textContent(".mats-bar")) && /678연구 노트/.test(await p.textContent(".mats-bar")) && /90펫 조각/.test(await p.textContent(".mats-bar")) && (await fits(p)), `캐릭터 창 ${k}: 모은 재료 다섯 가지`); if (process.env.SHOT && ["info", "pet"].includes(k) || process.env.SHOT && k === "") await p.screenshot({ path: `scratch/adventure/mats-${phone ? 390 : 1280}-${k}.png` }); }
+    await p.click(".mats-bar"); ok(/펫 조각 \d+/.test(await p.textContent("#modal")), "누르면 얻는 곳까지"); if (process.env.SHOT) await p.screenshot({ path: `scratch/adventure/mats-${phone ? 390 : 1280}-box.png` }); await p.click("#modal .x"); await p.locator('[data-sub="hero"]').first().click();
     await sql("select adventure.gain($1, (adventure.cfg()->'xpNeed'->>39)::bigint, 0)", c.user_id);
     ok((await row(p)).skills.join() === "4,4,4,4,1,1,1", "레벨이 오르면 세 스킬을 배움 " + (await row(p)).skills);
     await sql("insert into adventure.dungeon_records(user_id,dungeon,best_floor,day) values ($1,2,9,now()::date - 1) on conflict (user_id,dungeon) do update set best_floor=9", c.user_id); // 보스 층에서 큰 기술까지 쓰게
